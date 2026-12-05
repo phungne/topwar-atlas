@@ -11,14 +11,14 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - name: Request a price snapshot
         env:
           ATLAS_ORIGIN: ${{ vars.ATLAS_PRODUCTION_URL || 'https://topwar-atlas.vercel.app' }}
         run: |
           origin="${ATLAS_ORIGIN%/}"
-          curl --fail --silent --show-error --retry 6 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
+          curl --fail --silent --show-error --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
           audience=$(jq -rn --arg value "$origin" '$value|@uri')
           token=$(curl --fail --silent --show-error --max-time 10 \
             --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
