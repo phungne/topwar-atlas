@@ -260,15 +260,14 @@ Import repo vào project Vercel. Giữ lệnh cài đặt, build và thư mục 
 mặc định trong `vercel.json`. Thiết lập các biến Production trong dashboard:
 
 - `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` cho database Turso có quyền ghi.
-- `GAME_TOPUP_ORIGIN` bằng URL HTTPS chính thức của app.
+- `GAME_TOPUP_ORIGIN` tùy chọn nếu dùng domain khác URL production của Vercel.
 - `GAME_TOPUP_ADMIN_USER` và `GAME_TOPUP_ADMIN_PASSWORD` để bật quản trị.
-- `CRON_SECRET` bằng secret ngẫu nhiên dài ít nhất 32 ký tự.
 
-Trong GitHub Actions, đặt repository variable `ATLAS_PRODUCTION_URL` bằng
-cùng origin và secret `ATLAS_CRON_SECRET` bằng giá trị `CRON_SECRET`.
-Chạy thủ công workflow **Capture prices** để tạo snapshot đầu tiên và xác minh
-màn hình so sánh cùng lịch sử. Workflow sau đó chạy mỗi giờ. GitHub có thể trì
-hoãn lần chạy theo tải, vì vậy cần kiểm tra thời điểm snapshot thực tế.
+Workflow **Capture prices** dùng GitHub Actions OIDC. Endpoint chỉ xác thực
+token ngắn hạn của workflow được chỉ định trên nhánh `main` của repo này.
+Đặt repository variable `ATLAS_PRODUCTION_URL` nếu đổi domain và chạy
+workflow thủ công để seed nếu cần. Workflow chạy mỗi giờ nhưng GitHub có thể
+trì hoãn theo tải.
 
 Backend tự tạo schema và nhập bảng giá ban đầu khi Turso còn trống.
 Mặc định của chế độ local vẫn là SQLite dạng file.

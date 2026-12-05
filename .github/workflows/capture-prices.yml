@@ -1,21 +1,28 @@
 name: Capture prices
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/capture-prices.yml", "api/runtime.mjs"]
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
-permissions: {}
+permissions:
+  id-token: write
 jobs:
   capture:
-    if: ${{ vars.ATLAS_PRODUCTION_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Request a price snapshot
         env:
-          ATLAS_ORIGIN: ${{ vars.ATLAS_PRODUCTION_URL }}
-          ATLAS_CRON_SECRET: ${{ secrets.ATLAS_CRON_SECRET }}
+          ATLAS_ORIGIN: ${{ vars.ATLAS_PRODUCTION_URL || 'https://topwar-atlas.vercel.app' }}
         run: |
-          test -n "$ATLAS_CRON_SECRET"
-          curl --fail --silent --show-error --max-time 75 \
-            --request POST --header "Authorization: Bearer $ATLAS_CRON_SECRET" \
-            "${ATLAS_ORIGIN%/}/api/jobs/capture"
+          origin="${ATLAS_ORIGIN%/}"
+          curl --fail --silent --show-error --retry 6 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
+          audience=$(jq -rn --arg value "$origin" '$value|@uri')
+          token=$(curl --fail --silent --show-error --max-time 10 \
+            --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" | jq -er .value)
+          echo "::add-mask::$token"
+          curl --fail --silent --show-error --max-time 70 --request POST \
+            --header "Authorization: Bearer $token" "$origin/api/jobs/capture"

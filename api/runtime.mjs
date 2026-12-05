@@ -1,14 +1,18 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { buildServer } from '../backend/index.mjs';
 import { openTursoStore } from '../backend/adapters/turso.mjs';
 
 let runtime;
+const issuer = 'https://token.actions.githubusercontent.com';
+const githubKeys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'));
+const productionOrigin = () => new URL(process.env.GAME_TOPUP_ORIGIN ??
+  ('https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'topwar-atlas.vercel.app')));
 
 async function initialize() {
-  const { TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, GAME_TOPUP_ORIGIN,
+  const { TURSO_DATABASE_URL, TURSO_AUTH_TOKEN,
     GAME_TOPUP_ADMIN_USER, GAME_TOPUP_ADMIN_PASSWORD } = process.env;
   if (!TURSO_DATABASE_URL || !TURSO_AUTH_TOKEN) throw new Error('DATABASE_CONFIGURATION_REQUIRED');
-  const origin = new URL(GAME_TOPUP_ORIGIN);
+  const origin = productionOrigin();
   if (origin.protocol !== 'https:') throw new Error('HTTPS_ORIGIN_REQUIRED');
   const storage = await openTursoStore({ url: TURSO_DATABASE_URL, authToken: TURSO_AUTH_TOKEN });
   return buildServer({
@@ -22,12 +26,22 @@ function response(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function canCapture(req) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || secret.length < 32) return false;
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const received = Buffer.from(req.headers.authorization ?? '');
-  return expected.length === received.length && timingSafeEqual(expected, received);
+async function canCapture(req) {
+  const token = /^Bearer (\S{1,8192})$/.exec(req.headers.authorization ?? '')?.[1];
+  if (!token) return false;
+  try {
+    const { payload } = await jwtVerify(token, githubKeys, {
+      algorithms: ['RS256'], issuer, audience: productionOrigin().origin,
+      requiredClaims: ['exp', 'iat'], maxTokenAge: '6m',
+    });
+    return payload.repository_id === '1484448892' &&
+      payload.repository === 'phungne/topwar-atlas' &&
+      payload.ref === 'refs/heads/main' &&
+      payload.workflow_ref === 'phungne/topwar-atlas/.github/workflows/capture-prices.yml@refs/heads/main' &&
+      ['schedule', 'workflow_dispatch', 'push'].includes(payload.event_name);
+  } catch {
+    return false;
+  }
 }
 
 export default async function handler(req, res) {
@@ -42,7 +56,7 @@ export default async function handler(req, res) {
   }
   const capture = url.pathname === '/api/jobs/capture';
   if (capture && req.method !== 'POST') return response(res, 405, { error: { code: 'METHOD_NOT_ALLOWED' } });
-  if (capture && !canCapture(req)) return response(res, 401, { error: { code: 'AUTH_REQUIRED' } });
+  if (capture && !(await canCapture(req))) return response(res, 401, { error: { code: 'AUTH_REQUIRED' } });
   try {
     runtime ??= initialize().catch(error => { runtime = undefined; throw error; });
     const app = await runtime;
