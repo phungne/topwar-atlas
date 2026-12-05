@@ -1,0 +1,98 @@
+
+> game-topup-tracker@1.0.0 test
+> node --test
+
+TAP version 13
+# Subtest: foreign cost
+ok 1 - foreign cost
+  ---
+  duration_ms: 1.040225
+  type: 'test'
+  ...
+# Subtest: domestic exempt from FX fee
+ok 2 - domestic exempt from FX fee
+  ---
+  duration_ms: 0.23213
+  type: 'test'
+  ...
+# Subtest: missing rates excluded
+ok 3 - missing rates excluded
+  ---
+  duration_ms: 0.095834
+  type: 'test'
+  ...
+# Subtest: demo excluded
+ok 4 - demo excluded
+  ---
+  duration_ms: 0.095614
+  type: 'test'
+  ...
+# Subtest: disabled excluded
+ok 5 - disabled excluded
+  ---
+  duration_ms: 0.115474
+  type: 'test'
+  ...
+# Subtest: invalid price excluded
+ok 6 - invalid price excluded
+  ---
+  duration_ms: 0.217237
+  type: 'test'
+  ...
+# Subtest: negative fee rejected
+ok 7 - negative fee rejected
+  ---
+  duration_ms: 0.214473
+  type: 'test'
+  ...
+# Subtest: tax fixed cashback
+ok 8 - tax fixed cashback
+  ---
+  duration_ms: 0.105088
+  type: 'test'
+  ...
+# Subtest: rate direction
+ok 9 - rate direction
+  ---
+  duration_ms: 0.382946
+  type: 'test'
+  ...
+# Subtest: invalid payload rejected
+ok 10 - invalid payload rejected
+  ---
+  duration_ms: 0.299091
+  type: 'test'
+  ...
+# Subtest: demo cross rates
+ok 11 - demo cross rates
+  ---
+  duration_ms: 0.180541
+  type: 'test'
+  ...
+# Subtest: rank ascending
+ok 12 - rank ascending
+  ---
+  duration_ms: 0.139059
+  type: 'test'
+  ...
+# Subtest: HTTP cache and stale fallback
+ok 13 - HTTP cache and stale fallback
+  ---
+  duration_ms: 37.062466
+  type: 'test'
+  ...
+# Subtest: HTTP unavailable and validation
+ok 14 - HTTP unavailable and validation
+  ---
+  duration_ms: 14.100455
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 171.649613

@@ -1,0 +1,177 @@
+"""Browser smoke for the built frontend and actual migration backend.
+
+Build frontend/dist before running:
+    uv run --with playwright python test/migration-browser.py
+"""
+
+from contextlib import contextmanager
+from pathlib import Path
+from queue import Empty, Queue
+from tempfile import TemporaryDirectory
+from threading import Thread
+import os
+import sqlite3
+import subprocess
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PRICE_API = "/api/topwar-payment-estimates"
+ADMIN_USER = "smoke-admin"
+ADMIN_PASSWORD = "migration-smoke-only-credential"
+SERVER_SCRIPT = """
+import { readFile } from 'node:fs/promises';
+import { buildServer } from './backend/index.mjs';
+
+const priceSource = JSON.parse(await readFile('./data/price_v2.json', 'utf8'));
+const currencies = Object.keys(priceSource.find(entry => entry.package === 235000).rate);
+const fetcher = async () => ({
+  ok: true,
+  json: async () => [{ base: 'EUR', quote: 'VND', rate: 27000 },
+    ...currencies.filter(currency => currency !== 'VND' && currency !== 'EUR')
+      .map(currency => ({ base: 'EUR', quote: currency, rate: 1 }))],
+});
+const app = await buildServer({
+  dbPath: process.env.SMOKE_DATABASE,
+  adminUser: process.env.SMOKE_USER,
+  adminPassword: process.env.SMOKE_PASSWORD,
+  fetcher,
+});
+await app.capture();
+await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+console.log('SMOKE_URL http://127.0.0.1:' + app.server.address().port);
+"""
+
+
+@contextmanager
+def migration_server():
+    with TemporaryDirectory(prefix="topup-browser-") as directory:
+        process = subprocess.Popen(
+            ["node", "--input-type=module", "-e", SERVER_SCRIPT],
+            cwd=ROOT,
+            env={**os.environ, "SMOKE_DATABASE": str(Path(directory) / "migration.sqlite"),
+                 "SMOKE_USER": ADMIN_USER, "SMOKE_PASSWORD": ADMIN_PASSWORD},
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        ready = Queue()
+
+        def read_output():
+            for line in process.stdout:
+                if line.startswith("SMOKE_URL "):
+                    ready.put(line.removeprefix("SMOKE_URL ").strip())
+            ready.put(None)
+
+        Thread(target=read_output, daemon=True).start()
+        try:
+            try:
+                url = ready.get(timeout=20)
+            except Empty:
+                raise RuntimeError("Migration backend did not print its ready URL") from None
+            if not url:
+                raise RuntimeError(f"Migration backend exited before ready: {process.poll()}")
+            yield url, Path(directory) / "migration.sqlite"
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            process.wait(timeout=10)
+            process.stdout.close()
+
+
+def smoke(url):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.set_default_timeout(7000)
+        page_errors = []
+        price_requests = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.on("request", lambda request: price_requests.append(request.url)
+                if PRICE_API in request.url else None)
+        page.clock.install()
+        page.goto(url, referer="https://referrer.example/?private=value")
+        expect(page.get_by_role("heading", name="Tìm phương án nạp phù hợp")).to_be_visible()
+        page.clock.fast_forward(60 * 60 * 1000)
+        assert not price_requests, f"Price data loaded without a click: {price_requests}"
+
+        with page.expect_response(lambda response: PRICE_API in response.url) as response:
+            page.get_by_role("button", name="Cập nhật giá", exact=True).click()
+        assert response.value.ok
+        expect(page.get_by_role("heading", name="Xếp hạng chi phí")).to_be_visible()
+        assert len(price_requests) == 1
+        page.route(f"**{PRICE_API}", lambda route: route.abort())
+        page.get_by_role("button", name="Cập nhật giá", exact=True).click()
+        expect(page.get_by_text("Cập nhật thất bại.", exact=False)).to_be_visible()
+        expect(page.get_by_role("heading", name="Xếp hạng chi phí")).to_be_visible()
+        page.unroute(f"**{PRICE_API}")
+        assert len(price_requests) == 2
+
+        language = page.get_by_role("combobox", name="Ngôn ngữ")
+        language.click()
+        page.get_by_role("option", name="English", exact=True).click()
+        expect(page.get_by_role("heading", name="Cost ranking")).to_be_visible()
+        assert len(price_requests) == 2, "Changing locale fetched price data again"
+        page.reload()
+        expect(page.get_by_role("heading", name="Find the best top-up option")).to_be_visible()
+        page.clock.fast_forward(60 * 60 * 1000)
+        assert len(price_requests) == 2, "Reload or polling fetched price data"
+
+        page.get_by_role("link", name="Price history", exact=True).click()
+        expect(page.get_by_role("heading", name="Compare prices over time")).to_be_visible()
+        for label, query in (("3 days", "3d"), ("1 week", "1w"), ("1 month", "1m"), ("Today", "today")):
+            with page.expect_response(lambda response: f"/api/history?range={query}" in response.url) as history:
+                page.get_by_role("button", name=label, exact=True).click()
+            assert history.value.ok
+            assert len(history.value.json()["snapshots"]) >= 1
+            expect(page.get_by_role("button", name=label, exact=True)).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("main svg").last).to_be_visible()
+        assert len(price_requests) == 2, "History requested the manual comparison endpoint"
+
+        direct = page.request.put(f"{url}/api/admin/prices", data=[], headers={"Origin": url})
+        assert direct.status == 401
+        page.get_by_role("link", name="Price catalog", exact=True).click()
+        expect(page.get_by_role("button", name="Save version")).to_have_count(0)
+        page.get_by_label("Username").fill(ADMIN_USER)
+        page.get_by_label("Password").fill(ADMIN_PASSWORD)
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        expect(page.get_by_role("button", name="Save version")).to_be_visible()
+        price = page.get_by_role("spinbutton", name="Native price USD", exact=True)
+        price.fill(str(float(price.input_value()) + 0.25))
+        with page.expect_response(lambda response: response.request.method == "PUT"
+                                  and response.url.endswith("/api/admin/prices")) as saved:
+            page.get_by_role("button", name="Save version").click()
+        assert saved.value.ok
+        expect(page.get_by_text("Price catalog version saved.", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Sign out", exact=True).click()
+        expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Save version")).to_have_count(0)
+        assert not page_errors, f"Browser raised errors: {page_errors}"
+        browser.close()
+
+
+def check_access_log(database):
+    with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as connection:
+        login = connection.execute(
+            "SELECT account, session_id FROM access_events WHERE event = 'login_succeeded'"
+        ).fetchone()
+        edit = connection.execute(
+            """SELECT account, session_id, previous_revision, revision
+               FROM access_events WHERE event = 'prices_updated'"""
+        ).fetchone()
+        public_visit = connection.execute(
+            """SELECT source, network FROM access_events
+               WHERE event = 'visit' AND source = 'referrer.example'"""
+        ).fetchone()
+    assert login and login[0] == ADMIN_USER
+    assert edit and edit[:2] == login and edit[3] > edit[2]
+    assert public_visit == ("referrer.example", "127.0.0.0/24")
+
+
+if __name__ == "__main__":
+    if not (ROOT / "frontend/dist/index.html").is_file():
+        raise SystemExit("Build frontend/dist before running the migration browser smoke.")
+    with migration_server() as (base_url, database):
+        smoke(base_url)
+        check_access_log(database)
+    print("Migration browser smoke passed")

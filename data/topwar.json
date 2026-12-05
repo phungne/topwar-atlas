@@ -1,0 +1,68 @@
+{
+  "observedAt": "2026-12-02T04:22:00.000Z",
+  "tasks": [],
+  "cart": {
+    "exchangeList": [],
+    "expireList": []
+  },
+  "exchangePayload": {
+    "offers": [
+      {
+        "exchangeId": "81300534",
+        "name": "Top War offer 81300534",
+        "items": [],
+        "nominalVnd": 529000,
+        "native": {
+          "currency": "VND",
+          "amount": 529000
+        },
+        "endTimeMilli": 1798732799999,
+        "buyNum": 0,
+        "canBuyNum": 1,
+        "timeType": 30
+      },
+      {
+        "exchangeId": "81300552",
+        "name": "Top War offer 81300552",
+        "items": [],
+        "nominalVnd": 235000,
+        "native": {
+          "currency": "VND",
+          "amount": 235000
+        },
+        "endTimeMilli": 1798732799999,
+        "buyNum": 0,
+        "canBuyNum": 1,
+        "timeType": 30
+      },
+      {
+        "exchangeId": "81300630",
+        "name": "Top War offer 81300630",
+        "items": [],
+        "nominalVnd": 2649000,
+        "native": {
+          "currency": "VND",
+          "amount": 2649000
+        },
+        "endTimeMilli": 1798732799999,
+        "buyNum": 0,
+        "canBuyNum": 1,
+        "timeType": 30
+      },
+      {
+        "exchangeId": "81300653",
+        "name": "Top War offer 81300653",
+        "items": [],
+        "nominalVnd": 2649000,
+        "native": {
+          "currency": "VND",
+          "amount": 2649000
+        },
+        "endTimeMilli": 1796572799999,
+        "buyNum": 0,
+        "canBuyNum": 7,
+        "timeType": 7
+      }
+    ]
+  }
+}

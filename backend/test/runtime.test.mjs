@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { buildServer } from '../index.mjs';
+import { openStore } from '../adapters/sqlite.mjs';
+
+const source = JSON.parse(await readFile(new URL('../../data/price_v2.json', import.meta.url), 'utf8'));
+const benchmark = source.find(entry => entry.package === 235000);
+const frankfurter = Object.keys(benchmark.rate).filter(code => code !== 'EUR').map(quote => ({
+  base: 'EUR', quote, rate: quote === 'VND' ? 27000 : 1,
+}));
+const adminUser = 'operator';
+const adminPassword = 'fixture-only-long-password';
+
+test('long history can sample time buckets without deleting snapshots', () => {
+  const store = openStore(':memory:');
+  const at = slot => new Date(slot).toISOString();
+  try {
+    store.seed(source, at(0));
+    for (const slot of [0, 100, 200, 400]) store.addSnapshot(slot, 1, at(slot), { slot });
+    assert.deepEqual(store.history(at(0), at(400), 200).map(point => point.data.slot), [100, 200, 400]);
+    assert.deepEqual(store.history(at(0), at(400), 100).map(point => point.data.slot), [0, 100, 200, 400]);
+  } finally {
+    store.close();
+  }
+});
+
+async function fixture(options) {
+  const instance = await buildServer({ dbPath: ':memory:', adminUser, adminPassword, ...options });
+  instance.server.listen(0, '127.0.0.1');
+  await once(instance.server, 'listening');
+  const origin = `http://127.0.0.1:${instance.server.address().port}`;
+  return { ...instance, origin, request: (path, init) => fetch(origin + path, init) };
+}
+
+test('scheduled capture persists once per slot, reads never refresh and an outage preserves history', async () => {
+  let now = Date.parse('2026-12-05T00:00:00Z');
+  let upstreamCalls = 0;
+  let offline = false;
+  const directory = await mkdtemp(join(tmpdir(), 'game-topup-runtime-'));
+  const dbPath = join(directory, 'runtime.sqlite');
+  const options = {
+    dbPath, clock: () => now,
+    fetcher: async () => {
+      upstreamCalls++;
+      if (offline) throw new Error('offline');
+      return { ok: true, json: async () => frankfurter };
+    },
+  };
+  let app;
+  try {
+    app = await fixture(options);
+    assert.equal((await app.request('/api/topwar-payment-estimates')).status, 503);
+    assert.equal(upstreamCalls, 0);
+    assert.deepEqual(await Promise.all([app.capture(), app.capture()]), ['captured', 'captured']);
+    assert.equal(await app.capture(), 'already-captured');
+    assert.equal(upstreamCalls, 1);
+    const latest = await (await app.request('/api/topwar-payment-estimates')).json();
+    assert.equal(latest.capturedAt, '2026-12-05T00:00:00.000Z');
+    assert.equal(latest.priceRevision, 1);
+    now += 3_600_000;
+    offline = true;
+    assert.equal(await app.capture(), 'upstream-unavailable');
+    assert.deepEqual(await (await app.request('/api/topwar-payment-estimates')).json(), latest);
+    const history = await (await app.request('/api/history?range=today&currency=USD')).json();
+    assert.equal(history.intervalMs, 3_600_000);
+    assert.equal(history.snapshots.length, 1);
+    assert.deepEqual(history.snapshots[0].data.packages[0].options.map(option => option.currency), ['USD']);
+    assert.equal((await app.request('/api/history?range=invalid')).status, 400);
+    await app.close();
+    app = await fixture(options);
+    assert.deepEqual(await (await app.request('/api/topwar-payment-estimates')).json(), latest);
+  } finally {
+    await app?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('public visits are logged and only same-origin authenticated operators with the current revision can edit', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'game-topup-audit-'));
+  const dbPath = join(directory, 'runtime.sqlite');
+  const app = await fixture({ dbPath });
+  try {
+    const landing = await app.request('/?view=history&secret=never-log', {
+      headers: { referer: 'https://ref.example/sensitive?secret=never-log', 'x-forwarded-for': '10.20.30.40' },
+    });
+    const visitCookie = landing.headers.get('set-cookie').split(';')[0];
+    const revisionRoute = '/api/admin/prices';
+    const headers = { origin: app.origin, 'content-type': 'application/json', cookie: visitCookie };
+    assert.equal((await app.request(revisionRoute)).status, 401);
+    assert.equal((await app.request('/api/login', {
+      method: 'POST', headers: { ...headers, origin: 'https://third-party.example' },
+      body: JSON.stringify({ username: adminUser, password: adminPassword }),
+    })).status, 403);
+    const login = await app.request('/api/login', {
+      method: 'POST', headers, body: JSON.stringify({ username: adminUser, password: adminPassword }),
+    });
+    assert.equal(login.status, 200);
+    const authCookie = login.headers.getSetCookie().find(value => value.startsWith('topup_auth=')).split(';')[0];
+    const authenticated = { ...headers, cookie: authCookie };
+    const prices = await app.request(revisionRoute, { headers: authenticated });
+    assert.equal(prices.headers.get('etag'), '"1"');
+    assert.deepEqual(await prices.json(), source);
+    const edit = document => app.request(revisionRoute, {
+      method: 'PUT', headers: { ...authenticated, 'if-match': '"1"' }, body: JSON.stringify(document),
+    });
+    assert.equal((await edit([])).status, 400);
+    const document = structuredClone(source);
+    document[0].rate.USD = 2.1;
+    assert.equal((await edit(document)).status, 200);
+    assert.equal((await edit(source)).status, 409);
+    const newest = await app.request(revisionRoute, { headers: authenticated });
+    assert.equal(newest.headers.get('etag'), '"2"');
+    assert.deepEqual(await newest.json(), document);
+    assert.equal((await app.request('/api/logout', { method: 'POST', headers: authenticated })).status, 200);
+    assert.equal((await app.request(revisionRoute, { headers: authenticated })).status, 401);
+    const db = new DatabaseSync(dbPath);
+    try {
+      const events = db.prepare('SELECT * FROM access_events ORDER BY id').all();
+      const visit = events.find(event => event.event === 'visit');
+      assert.equal(visit.entry, '/?view=history');
+      assert.equal(visit.source, 'ref.example');
+      assert.equal(visit.network, '127.0.0.0/24');
+      const edited = events.find(event => event.event === 'prices_updated');
+      assert.equal(edited.account, adminUser);
+      assert.equal(edited.previous_revision, 1);
+      assert.equal(edited.revision, 2);
+      assert.equal(JSON.stringify(events).includes(authCookie.split('=')[1]), false);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

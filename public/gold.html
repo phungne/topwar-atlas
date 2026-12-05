@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Xếp hạng chi phí VND của một thẻ Gold Blocks cố định theo từng tiền tệ.">
+  <title>Gold Blocks — xếp hạng chi phí</title>
+  <link rel="stylesheet" href="/gold.css">
+</head>
+<body>
+<main>
+  <nav class="page-nav" aria-label="Điều hướng"><a href="/">← So sánh gói Top War</a></nav>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">GOLD BLOCKS / SO SÁNH MỘT THẺ</p>
+      <h1>Xếp hạng chi phí theo mục tiêu Gold</h1>
+      <p class="subtitle">Quy đổi mức nạp đã nhập sang ngân sách VND để so sánh chi phí nạp đủ Gold mua cùng giỏ gói trong game.</p>
+    </div>
+    <button id="refresh" type="submit" form="gold-form">Tính toán</button>
+  </header>
+
+  <form id="gold-form" class="controls gold-controls" aria-label="Thông tin nạp Gold" novalidate>
+    <div class="fee-control">
+      <label for="gold-currency">Tiền tệ nạp</label>
+      <select id="gold-currency" required></select>
+    </div>
+    <div class="fee-control">
+      <label for="gold-target">Số Gold muốn mua</label>
+      <input id="gold-target" type="number" value="5000" min="1" step="1" required inputmode="numeric" aria-describedby="target-help target-error">
+      <small id="target-help" class="muted">Nhập số tiền nạp theo tiền tệ đã chọn. Mức nạp niêm yết được cộng thưởng trước khi xếp giỏ từ gói lớn đến nhỏ.</small>
+      <small id="target-error" class="field-error" role="alert" hidden>Nhập số nguyên dương an toàn.</small>
+    </div>
+    <div class="fee-control">
+      <label for="visa-percent">Phí Visa (%)</label>
+      <div class="input-suffix">
+        <input id="visa-percent" type="number" value="5" min="0" max="100" step="any" required inputmode="decimal" aria-describedby="visa-help visa-error">
+        <span aria-hidden="true">%</span>
+      </div>
+      <small id="visa-help" class="muted">Áp dụng sau khi giá thẻ được đổi sang VND.</small>
+      <small id="visa-error" class="field-error" role="alert" hidden>Nhập một số từ 0 đến 100.</small>
+    </div>
+    <label class="monthly-control" for="include-monthly">
+      <input id="include-monthly" type="checkbox">
+      <span><strong>Bao gồm mức nạp tháng</strong><small class="muted">Chỉ bật khi tài khoản vẫn đủ điều kiện và còn lượt mua; mức tháng có bonus 110%.</small></span>
+    </label>
+    <p class="disclosure">Tổ hợp có thể gồm nhiều lần nạp niêm yết. Nếu bật ưu đãi tháng, mỗi mức ưu đãi chỉ được tính một lần.</p>
+  </form>
+
+  <section id="source-panel" class="source-panel" aria-label="Nguồn dữ liệu" hidden>
+    <span>Nguồn: <a id="source-link" href="https://h5.topwargame.com/h5game/bullionPayNew/index.html?t=1796207678#/pay" target="_blank" rel="noreferrer">Trang nạp Gold Blocks chính thức</a></span>
+    <span id="source-date"></span>
+  </section>
+  <div id="status" class="status" role="status" aria-live="polite" aria-atomic="true">
+    <span class="status-dot" aria-hidden="true"></span><span id="status-text">Chọn tiền tệ và bấm Tính toán.</span>
+  </div>
+  <section id="loading" class="panel" hidden><h2>Đang tính toán</h2><p>Đang tải giá và tỷ giá…</p></section>
+  <section id="error" class="panel error-panel" role="alert" hidden>
+    <h2>Không thể tải dữ liệu</h2><p id="error-message"></p><button id="retry" type="button">Thử lại</button>
+  </section>
+  <section id="results" class="panel" aria-labelledby="results-title" hidden>
+    <h2 id="results-title">Xếp hạng 41 tiền tệ</h2>
+    <p id="gold-summary"></p>
+    <div class="gold-table-wrap" tabindex="0" aria-label="Bảng xếp hạng chi phí Gold Blocks">
+      <table class="gold-table">
+        <thead><tr>
+          <th scope="col">Hạng</th><th scope="col">Tiền tệ</th><th scope="col">Gold trong một lần nạp theo ngân sách</th><th scope="col">Tổ hợp nạp</th>
+          <th scope="col">Gold + bonus</th><th scope="col">Trước phí</th><th scope="col">Phí Visa</th>
+          <th scope="col">Tổng VND</th><th scope="col">FX</th><th scope="col">Nguồn / cập nhật</th>
+        </tr></thead>
+        <tbody id="gold-rows"></tbody>
+      </table>
+    </div>
+  </section>
+  <footer><p>Thông tin chỉ để tham khảo; trang này không thực hiện thanh toán.</p></footer>
+</main>
+<script type="module" src="/gold.mjs"></script>
+</body>
+</html>

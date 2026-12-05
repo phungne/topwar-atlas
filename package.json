@@ -1,0 +1,14 @@
+{
+    "name": "game-topup-tracker",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "npm --prefix frontend run build",
+        "start": "node server.mjs",
+        "test": "node --test"
+    },
+    "engines": {
+        "node": ">=22.13"
+    }
+}

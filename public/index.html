@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="So sánh giá gói Top War bằng tỷ giá tham khảo và phần trăm Visa do bạn nhập.">
+  <title>Top War — ước tính chi phí thanh toán</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">TOP WAR / ƯỚC TÍNH THAM KHẢO</p>
+      <h1>So sánh chi phí theo gói</h1>
+      <p class="subtitle">Ước tính bằng VND từ giá gói được ghi nhận và tỷ giá tham khảo. Dữ liệu tự cập nhật mỗi 30 giây; không thực hiện thanh toán.</p>
+      <p><a href="/gold">Xếp hạng chi phí theo mục tiêu Gold Blocks →</a></p>
+    </div>
+    <button id="refresh" type="button" aria-label="Tải lại dữ liệu giá và tỷ giá">Cập nhật ngay</button>
+  </header>
+
+  <section class="controls" aria-label="Giả định tính toán">
+    <div class="fee-control">
+      <label for="visa-percent">Phí Visa (%)</label>
+      <div class="input-suffix">
+        <input id="visa-percent" name="visa-percent" type="number" value="5" min="0" max="100" step="any"
+          required inputmode="decimal" aria-describedby="visa-help visa-error">
+        <span aria-hidden="true">%</span>
+      </div>
+      <small id="visa-help" class="muted">Áp dụng sau khi đổi sang VND. Mặc định 5%; không được lưu khi tải lại trang.</small>
+      <small id="visa-error" class="field-error" role="alert" hidden>Nhập một số từ 0 đến 100.</small>
+    </div>
+    <div class="fee-control">
+      <label for="package-vnd">Giá gói (VND)</label>
+      <select id="package-vnd" aria-describedby="package-help">
+        <option value="26000">26.000 ₫</option>
+        <option value="52000">52.000 ₫</option>
+        <option value="104000">104.000 ₫</option>
+        <option value="131000">131.000 ₫</option>
+        <option value="235000" selected>235.000 ₫</option>
+        <option value="529000">529.000 ₫</option>
+        <option value="1299000">1.299.000 ₫</option>
+        <option value="2649000">2.649.000 ₫</option>
+      </select>
+      <small id="package-help" class="muted">Dùng giá riêng theo gói và tiền tệ khi có dữ liệu. Giá còn thiếu được ước tính theo tỷ lệ từ gói 235.000 ₫. Giá thực tế có thể khác.</small>
+    </div>
+    <p class="disclosure">Chỉ áp dụng phần trăm Visa đã nhập. Không bao gồm phí chuyển đổi PayPal hoặc phí do ngân hàng/đơn vị phát hành thẻ tính.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="funtap-title">
+    <h2 id="funtap-title">Giá Funtap</h2>
+    <div class="fee-control funtap-control">
+      <label for="funtap-price">Giá mỗi phiếu (VND)</label>
+      <input id="funtap-price" type="number" value="116" min="1" step="1" required inputmode="numeric" aria-describedby="funtap-help funtap-error">
+      <small id="funtap-help" class="muted">Chi phí Funtap bằng số phiếu nhân đơn giá phiếu.</small>
+      <small id="funtap-error" class="field-error" role="alert" hidden>Nhập đơn giá là số nguyên VND lớn hơn 0.</small>
+    </div>
+    <table class="funtap-table" aria-labelledby="funtap-title">
+      <thead><tr><th scope="col">Giá gói</th><th scope="col">Phiếu</th><th scope="col">Chi phí Funtap</th></tr></thead>
+      <tbody id="funtap-prices"></tbody>
+    </table>
+  </section>
+
+  <div id="status" class="status" role="status" aria-live="polite" aria-atomic="true">
+    <span class="status-dot" aria-hidden="true"></span>
+    <div class="status-copy"><span id="status-text">Đang tải dữ liệu giá và tỷ giá…</span></div>
+  </div>
+
+  <section id="loading" class="panel" aria-busy="true">
+    <h2>Đang cập nhật</h2>
+    <p>Đang tải giá gói và bằng chứng tỷ giá…</p>
+  </section>
+
+  <section id="error" class="panel error-panel" role="alert" hidden>
+    <h2>Không thể tải dữ liệu</h2>
+    <p id="error-message">Nguồn dữ liệu chưa sẵn sàng.</p>
+    <button id="retry" type="button">Thử lại</button>
+  </section>
+
+  <section id="benchmarks" aria-label="So sánh chi phí theo gói"></section>
+
+  <footer>
+    <p>Thông tin chỉ để tham khảo. Tỷ giá tham khảo không đảm bảo là tỷ giá quyết toán cuối cùng của thẻ.</p>
+    <p>Không thu thập thông tin thẻ, không có hành động mua hoặc thanh toán.</p>
+  </footer>
+</main>
+<script type="module" src="/app.mjs"></script>
+</body>
+</html>
