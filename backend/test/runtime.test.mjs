@@ -3,10 +3,12 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { buildServer } from '../index.mjs';
 import { openStore } from '../adapters/sqlite.mjs';
+import { openTursoStore } from '../adapters/turso.mjs';
 
 const source = JSON.parse(await readFile(new URL('../../data/price_v2.json', import.meta.url), 'utf8'));
 const benchmark = source.find(entry => entry.package === 235000);
@@ -36,6 +38,28 @@ async function fixture(options) {
   const origin = `http://127.0.0.1:${instance.server.address().port}`;
   return { ...instance, origin, request: (path, init) => fetch(origin + path, init) };
 }
+
+test('libSQL adapter keeps snapshot history and atomically versions price edits', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'game-topup-libsql-'));
+  const storage = await openTursoStore({ url: pathToFileURL(join(directory, 'data.db')).href });
+  let app;
+  try {
+    app = await fixture({ storage, fetcher: async () => ({ ok: true, json: async () => frankfurter }) });
+    assert.equal(await app.capture(), 'captured');
+    assert.equal(await app.capture(), 'already-captured');
+    const at = new Date().toISOString();
+    const document = structuredClone(source);
+    document[0].rate.USD = 2.1;
+    assert.equal(await storage.updatePrices({ document, expectedRevision: 1, at, account: adminUser, sessionId: 'fixture' }), 2);
+    assert.equal(await storage.updatePrices({ document: source, expectedRevision: 1, at, account: adminUser, sessionId: 'fixture' }), null);
+    assert.deepEqual((await storage.currentPrices()).document, document);
+    assert.equal((await (await app.request('/api/topwar-payment-estimates')).json()).priceRevision, 1);
+    assert.equal((await (await app.request('/api/history?range=1w')).json()).snapshots.length, 1);
+  } finally {
+    if (app) await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test('scheduled capture persists once per slot, reads never refresh and an outage preserves history', async () => {
   let now = Date.parse('2026-12-05T00:00:00Z');

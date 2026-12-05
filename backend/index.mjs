@@ -21,7 +21,7 @@ function boundedInteger(value, min, max, name) {
 export async function buildServer({
   dbPath = defaultDatabase, adminUser, adminPassword, fetcher, clock = Date.now,
   refreshMinutes = 60, logRetentionDays = 30, configuredOrigin, trustedProxy, secureCookies = false,
-  distDirectory,
+  distDirectory, storage, vercelProxy = false,
 } = {}) {
   const intervalMs = boundedInteger(refreshMinutes, 5, 1_440, 'REFRESH_MINUTES') * 60_000;
   const retentionMs = boundedInteger(logRetentionDays, 1, 365, 'LOG_RETENTION_DAYS') * dayMs;
@@ -30,12 +30,12 @@ export async function buildServer({
   if (adminPassword && (adminPassword.length < 12 || adminPassword.length > 1024)) {
     throw new Error('ADMIN_PASSWORD_LENGTH_MUST_BE_12_TO_1024');
   }
-  const store = openStore(dbPath);
+  const store = storage ?? openStore(dbPath);
   try {
-    if (!store.currentPrices()) {
+    if (!(await store.currentPrices())) {
       const seed = JSON.parse(await readFile(seedPath, 'utf8'));
       validatePrices(seed, currencies);
-      store.seed(seed, new Date(clock()).toISOString());
+      await store.seed(seed, new Date(clock()).toISOString());
     }
     let estimate;
     const pricing = createPricing({
@@ -43,12 +43,12 @@ export async function buildServer({
       clock, intervalMs,
     });
     const handler = await createHttpHandler({
-      store, pricing, clock, adminUser, adminPassword, configuredOrigin, trustedProxy, secureCookies,
+      store, pricing, clock, adminUser, adminPassword, configuredOrigin, trustedProxy, vercelProxy, secureCookies,
       distDirectory,
     });
     const server = createServer({
       clock, fetcher, onEstimator: value => { estimate = value; },
-      readPriceDocument: () => pricing.prices().document,
+      readPriceDocument: async () => (await pricing.prices()).document,
       handleRequest: handler,
     });
     let pending;
@@ -58,8 +58,9 @@ export async function buildServer({
       capture() {
         if (!pending) {
           const now = clock();
-          store.pruneAccess(now, new Date(now - retentionMs).toISOString());
-          pending = pricing.capture().finally(() => { pending = undefined; });
+          pending = Promise.resolve()
+            .then(() => store.pruneAccess(now, new Date(now - retentionMs).toISOString()))
+            .then(() => pricing.capture()).finally(() => { pending = undefined; });
         }
         return pending;
       },

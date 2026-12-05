@@ -65,7 +65,7 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
  async function loadPaymentPriceData(){
   let handle;
   try{
-   if(readPriceDocument)return validatePrices(readPriceDocument(),currencies);
+   if(readPriceDocument)return validatePrices(await readPriceDocument(),currencies);
    handle=await open(new URL('price_v2.json',priceDataDirectory),'r');
    const before=await handle.stat();
    if(!before.isFile()||before.size>MAX_PRICE_BYTES)throw Error('INVALID_PRICE_FILE');

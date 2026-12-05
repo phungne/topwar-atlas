@@ -1,0 +1,19 @@
+{
+  "framework": null,
+  "installCommand": "npm ci && npm --prefix frontend ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/runtime.mjs": {
+      "includeFiles": "{data/**,public/**,frontend/dist/index.html}",
+      "maxDuration": 60
+    }
+  },
+  "routes": [
+    { "src": "^/$", "dest": "/api/runtime?__atlas_route=/" },
+    { "src": "^/index\\.html$", "dest": "/api/runtime?__atlas_route=/index.html" },
+    { "src": "^/api/(?!runtime$)(.*)$", "dest": "/api/runtime?__atlas_route=/api/$1" },
+    { "src": "^/(gold(?:-engine)?(?:\\.(?:mjs|css|html))?)$", "dest": "/api/runtime?__atlas_route=/$1" },
+    { "handle": "filesystem" }
+  ]
+}

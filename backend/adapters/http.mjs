@@ -45,9 +45,9 @@ function networkPrefix(address) {
   return first.slice(0, 3).join(':') + '::/48';
 }
 
-function requestAddress(req, trustedProxy) {
+function requestAddress(req, trustedProxy, vercelProxy) {
   const direct = req.socket.remoteAddress;
-  if (trustedProxy && direct?.replace(/^::ffff:/i, '') === trustedProxy.replace(/^::ffff:/i, '')) {
+  if (vercelProxy || (trustedProxy && direct?.replace(/^::ffff:/i, '') === trustedProxy.replace(/^::ffff:/i, ''))) {
     const forwarded = req.headers['x-forwarded-for'];
     // Accept a single verified client address from a configured edge that overwrites this header.
     if (typeof forwarded === 'string' && isIP(forwarded.trim())) return forwarded.trim();
@@ -74,11 +74,11 @@ async function jsonBody(req) {
   }
 }
 
-function selectedSession(req, store, clock) {
+async function selectedSession(req, store, clock) {
   const token = cookieValue(req, 'topup_auth');
   if (!token || !tokenPattern.test(token)) return undefined;
   const tokenHash = digest(token);
-  const session = store.session(tokenHash, clock());
+  const session = await store.session(tokenHash, clock());
   return session && { ...session, tokenHash };
 }
 
@@ -112,7 +112,7 @@ function compactHistory(snapshots, currency) {
 }
 
 export async function createHttpHandler({
-  store, pricing, clock, adminUser, adminPassword, configuredOrigin, trustedProxy, secureCookies,
+  store, pricing, clock, adminUser, adminPassword, configuredOrigin, trustedProxy, vercelProxy, secureCookies,
   distDirectory = new URL('../../frontend/dist/', import.meta.url),
 }) {
   const salt = randomBytes(16);
@@ -128,7 +128,7 @@ export async function createHttpHandler({
     const auth = () => selectedSession(req, store, clock);
     const log = (session, sessionId, event, entry) => store.logAccess({
       at: isoNow(), sessionId, event, entry, account: session?.account,
-      source: referrerHost(req), network: networkPrefix(requestAddress(req, trustedProxy)),
+      source: referrerHost(req), network: networkPrefix(requestAddress(req, trustedProxy, vercelProxy)),
     });
 
     if (method === 'GET' && route === '/index.html') {
@@ -143,15 +143,15 @@ export async function createHttpHandler({
 
     if (route === '/api/topwar-payment-estimates' || route === '/api/history' || route === '/api/session') {
       if (method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
-      else if (route === '/api/session') send(200, { authenticated: Boolean(auth()) });
+      else if (route === '/api/session') send(200, { authenticated: Boolean(await auth()) });
       else if (route === '/api/history') {
         const currency = url.searchParams.get('currency');
         if (currency && !/^[A-Z]{3}$/.test(currency)) return fail(400, 'INVALID_RANGE_OR_CURRENCY');
-        const history = pricing.history(url.searchParams.get('range') ?? 'today');
+        const history = await pricing.history(url.searchParams.get('range') ?? 'today');
         if (!history) fail(400, 'INVALID_RANGE_OR_CURRENCY');
         else send(200, { ...history, snapshots: compactHistory(history.snapshots, currency) });
       } else {
-        const snapshot = pricing.latest();
+        const snapshot = await pricing.latest();
         if (!snapshot) fail(503, 'SNAPSHOT_UNAVAILABLE');
         else send(200, { ...snapshot.data, capturedAt: snapshot.capturedAt, priceRevision: snapshot.priceRevision });
       }
@@ -169,14 +169,14 @@ export async function createHttpHandler({
         return true;
       }
       try {
-        const session = auth();
+        const session = await auth();
         const sessionId = session?.id ?? digest(visitToken(req));
         if (route === '/api/login') {
           if (!storedKey) return fail(503, 'LOGIN_UNAVAILABLE');
-          const network = networkPrefix(requestAddress(req, trustedProxy)) ?? 'unknown';
+          const network = networkPrefix(requestAddress(req, trustedProxy, vercelProxy)) ?? 'unknown';
           const now = clock();
-          if (store.loginAttempt(network, now, now + logInWindowMs) > 5) {
-            log(undefined, sessionId, 'login_limited', route);
+          if (await store.loginAttempt(network, now, now + logInWindowMs) > 5) {
+            await log(undefined, sessionId, 'login_limited', route);
             return fail(429, 'TOO_MANY_ATTEMPTS');
           }
           const body = await jsonBody(req);
@@ -184,14 +184,14 @@ export async function createHttpHandler({
           const candidate = typeof password === 'string' && password.length <= 1024
             ? await scrypt(password, salt, 32) : null;
           if (!candidate || !timingSafeEqual(storedKey, candidate) || body.username !== adminUser) {
-            log(undefined, sessionId, 'login_failed', route);
+            await log(undefined, sessionId, 'login_failed', route);
             return fail(401, 'INVALID_CREDENTIALS');
           }
-          if (session) store.revokeSession(session.tokenHash);
+          if (session) await store.revokeSession(session.tokenHash);
           const token = newToken();
           const newSessionId = newToken();
-          store.createSession(digest(token), newSessionId, adminUser, now + sessionMs);
-          log({ account: adminUser }, newSessionId, 'login_succeeded', route);
+          await store.createSession(digest(token), newSessionId, adminUser, now + sessionMs);
+          await log({ account: adminUser }, newSessionId, 'login_succeeded', route);
           res.setHeader('Set-Cookie', [
             cookie('topup_auth', token, sessionMs / 1000, secureCookies),
             cookie('topup_visit', newToken(), sessionMs / 1000, secureCookies),
@@ -199,8 +199,8 @@ export async function createHttpHandler({
           send(200, { authenticated: true });
         } else if (route === '/api/logout') {
           if (session) {
-            store.revokeSession(session.tokenHash);
-            log(session, sessionId, 'logout', route);
+            await store.revokeSession(session.tokenHash);
+            await log(session, sessionId, 'logout', route);
           }
           res.setHeader('Set-Cookie', [cookie('topup_auth', '', 0, secureCookies), cookie('topup_visit', '', 0, secureCookies)]);
           send(200, { authenticated: false });
@@ -209,13 +209,13 @@ export async function createHttpHandler({
         } else if (session.account !== adminUser || !storedKey) {
           fail(403, 'FORBIDDEN');
         } else if (method === 'GET') {
-          const prices = pricing.prices();
+          const prices = await pricing.prices();
           res.setHeader('ETag', `"${prices.revision}"`);
           send(200, prices.document);
         } else {
           const revision = /^"([1-9]\d*)"$/.exec(req.headers['if-match'] ?? '');
           if (!revision) return fail(428, 'PRICE_REVISION_REQUIRED');
-          const next = pricing.update(await jsonBody(req), Number(revision[1]), session.account, session.id);
+          const next = await pricing.update(await jsonBody(req), Number(revision[1]), session.account, session.id);
           if (next === null) return fail(409, 'PRICE_REVISION_CONFLICT');
           res.setHeader('ETag', `"${next}"`);
           send(200, { revision: next });
@@ -229,12 +229,12 @@ export async function createHttpHandler({
     }
 
     if (method === 'GET' && (route === '/' || route === '/gold')) {
-      const session = auth();
+      const session = await auth();
       const token = visitToken(req);
       const sessionId = session?.id ?? digest(token);
       const view = url.searchParams.get('view');
       const entry = route === '/' && listedViews.has(view) ? `/?view=${view}` : route;
-      log(session, sessionId, 'visit', entry);
+      await log(session, sessionId, 'visit', entry);
       if (cookieValue(req, 'topup_visit') !== token) {
         res.setHeader('Set-Cookie', cookie('topup_visit', token, sessionMs / 1000, secureCookies));
       }

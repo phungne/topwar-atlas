@@ -254,6 +254,25 @@ Mở thư mục gốc workspace trong Codex hoặc Copilot, gọi `bmad` và ch�
 game-topup. Xem [quy trình bàn giao](../../core/delivery.md),
 [quy ước dự án](docs/knowledge/) và [hồ sơ tính năng cũ](docs/history/features/).
 
+## Triển khai Vercel Hobby
+
+Import repo vào project Vercel. Giữ lệnh cài đặt, build và thư mục output
+mặc định trong `vercel.json`. Thiết lập các biến Production trong dashboard:
+
+- `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` cho database Turso có quyền ghi.
+- `GAME_TOPUP_ORIGIN` bằng URL HTTPS chính thức của app.
+- `GAME_TOPUP_ADMIN_USER` và `GAME_TOPUP_ADMIN_PASSWORD` để bật quản trị.
+- `CRON_SECRET` bằng secret ngẫu nhiên dài ít nhất 32 ký tự.
+
+Trong GitHub Actions, đặt repository variable `ATLAS_PRODUCTION_URL` bằng
+cùng origin và secret `ATLAS_CRON_SECRET` bằng giá trị `CRON_SECRET`.
+Chạy thủ công workflow **Capture prices** để tạo snapshot đầu tiên và xác minh
+màn hình so sánh cùng lịch sử. Workflow sau đó chạy mỗi giờ. GitHub có thể trì
+hoãn lần chạy theo tải, vì vậy cần kiểm tra thời điểm snapshot thực tế.
+
+Backend tự tạo schema và nhập bảng giá ban đầu khi Turso còn trống.
+Mặc định của chế độ local vẫn là SQLite dạng file.
+
 ## Giới hạn
 Tỷ giá Frankfurter/Open ER là dữ liệu tham khảo theo chu kỳ, không phải tỷ giá
 Visa hoặc realtime từng giây. Phí Visa mặc định 5% là giả định người dùng có
