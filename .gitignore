@@ -5,5 +5,7 @@
 .env.*
 !.env.example
 frontend/dist/
+**/.turbo/
+test/.migration-browser.sqlite*
 data/*.sqlite*
 docs/
