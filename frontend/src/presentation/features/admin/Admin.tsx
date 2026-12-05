@@ -1,27 +1,28 @@
-import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { catalogOptions } from '../../../application/usecases/LoadCatalog/LoadCatalog';
-import { loginMutationOptions } from '../../../application/usecases/LogIn/LogIn';
-import { logoutMutationOptions } from '../../../application/usecases/LogOut/LogOut';
-import { sessionOptions } from '../../../application/usecases/CheckSession/CheckSession';
+import type { FormEvent } from 'react';
+
+import { checkSessionUseCase } from '../../../application/usecases/CheckSessionUseCase/CheckSessionUseCase';
+import { loadCatalogUseCase } from '../../../application/usecases/LoadCatalogUseCase/LoadCatalogUseCase';
+import { loginUseCase } from '../../../application/usecases/LogInUseCase/LogInUseCase';
+import { logoutUseCase } from '../../../application/usecases/LogOutUseCase/LogOutUseCase';
 import { RequestError } from '../../../domain/types/Request/Request';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { Panel } from '../../components/molecules/Panel/Panel';
-import { requestError } from '../../utils/RequestError/RequestError';
-import { useLocale } from '../../locales/UseLocale/useLocale';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
+import { useLocale } from '../../hooks/UseLocale/useLocale';
+import { requestError } from '../../utils/RequestError/RequestError';
 import { CatalogEditor } from './CatalogEditor/CatalogEditor';
 
 export const Admin = () => {
   const { t } = useLocale();
   const gateway = useGateway();
   const queryClient = useQueryClient();
-  const session = useQuery(sessionOptions(gateway, queryClient));
-  const login = useMutation(loginMutationOptions(gateway, queryClient));
-  const logout = useMutation(logoutMutationOptions(gateway, queryClient));
+  const session = useQuery(checkSessionUseCase(gateway, queryClient));
+  const login = useMutation(loginUseCase(gateway, queryClient));
+  const logout = useMutation(logoutUseCase(gateway, queryClient));
   const catalog = useQuery(
-    catalogOptions(gateway, session.data === true, queryClient),
+    loadCatalogUseCase(gateway, session.data === true, queryClient),
   );
 
   const authenticate = (event: FormEvent<HTMLFormElement>) => {
@@ -52,8 +53,8 @@ export const Admin = () => {
         </div>
         {session.data === true && (
           <Button
-            variant="secondary"
             disabled={busy}
+            variant="secondary"
             onClick={() => logout.mutate()}
           >
             {t('logout')}
@@ -62,12 +63,11 @@ export const Admin = () => {
       </section>
       {error && (
         <Alert
-          variant="error"
           action={
             (conflict || unauthorized || session.isError) && (
               <Button
-                variant="secondary"
                 disabled={busy}
+                variant="secondary"
                 onClick={() => {
                   if (unauthorized) login.reset();
                   void (session.isError
@@ -79,6 +79,7 @@ export const Admin = () => {
               </Button>
             )
           }
+          variant="error"
         >
           {requestError(error)}
         </Alert>
@@ -92,20 +93,20 @@ export const Admin = () => {
               login.error.status === 401 && (
                 <Alert variant="error">{t('invalidLogin')}</Alert>
               )}
-            <label className="field">
-              {t('username')}
-              <input name="username" autoComplete="username" required />
-            </label>
-            <label className="field">
-              {t('password')}
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <Button type="submit" disabled={busy}>
+            <TextField
+              required
+              autoComplete="username"
+              label={t('username')}
+              name="username"
+            />
+            <TextField
+              required
+              autoComplete="current-password"
+              label={t('password')}
+              name="password"
+              type="password"
+            />
+            <Button disabled={busy} type="submit">
               {t('login')}
             </Button>
           </form>
@@ -126,3 +127,5 @@ export const Admin = () => {
     </div>
   );
 };
+
+import { TextField } from '../../components/atoms/TextField/TextField';

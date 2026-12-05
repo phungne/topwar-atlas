@@ -1,14 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
-import type { PropsWithChildren } from 'react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
+import type { PropsWithChildren } from 'react';
 import { initReactI18next } from 'react-i18next';
-import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
-import { queryKeys } from '../../../application/usecases/QueryKeys/QueryKeys';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { QUERY_KEYS } from '../../../application/constants/QueryKeys/QueryKeys.constants';
+import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import { RequestError } from '../../../domain/types/Request/Request';
-import { currencies } from '../../../domain/types/Pricing/Pricing';
+import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
 import { GatewayProvider } from '../../components/providers/GatewayProvider/GatewayProvider';
 import { Admin } from '../admin/Admin';
 
@@ -43,7 +44,9 @@ beforeAll(async () => {
       },
     },
   });
+});
 
+describe('admin session recovery', () => {
   it('returns to login when saving an edit returns 401', async () => {
     const gateway = {
       session: vi.fn().mockResolvedValue(true),
@@ -53,7 +56,7 @@ beforeAll(async () => {
           {
             package: 235000,
             rate: Object.fromEntries(
-              currencies.map((currency) => [
+              pricingCore.currencies.map((currency) => [
                 currency,
                 currency === 'VND' ? 235000 : 1,
               ]),
@@ -82,12 +85,10 @@ beforeAll(async () => {
       await screen.findByRole('button', { name: 'Sign in' }),
     ).toBeVisible();
     await waitFor(() =>
-      expect(client.getQueryData(queryKeys.session)).toBe(false),
+      expect(client.getQueryData(QUERY_KEYS.session)).toBe(false),
     );
   });
-});
 
-describe('admin session recovery', () => {
   it('expires the session and renders login when catalog load returns 401', async () => {
     const gateway = {
       session: vi.fn().mockResolvedValue(true),
@@ -108,7 +109,7 @@ describe('admin session recovery', () => {
       await screen.findByRole('button', { name: 'Sign in' }),
     ).toBeVisible();
     await waitFor(() =>
-      expect(client.getQueryData(queryKeys.session)).toBe(false),
+      expect(client.getQueryData(QUERY_KEYS.session)).toBe(false),
     );
   });
 });

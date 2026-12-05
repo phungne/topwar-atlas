@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHttpHandler } from './adapters/http.mjs';
 import { createServer } from './adapters/legacy-http.mjs';
 import { openStore } from './adapters/sqlite.mjs';
-import { createPricing } from './application/pricing.mjs';
+import { createPricing, nextCaptureAt } from './application/pricing.mjs';
 import { validatePrices } from './domain/prices.mjs';
 import { currencies } from '../public/engine.mjs';
 
@@ -49,6 +49,7 @@ export async function buildServer({
     const server = createServer({
       clock, fetcher, onEstimator: value => { estimate = value; },
       readPriceDocument: async () => (await pricing.prices()).document,
+      readFxSnapshot: () => pricing.latest(),
       handleRequest: handler,
     });
     let pending;
@@ -115,7 +116,10 @@ export async function start() {
     } catch {
       console.error(JSON.stringify({ event: 'price_snapshot_job', result: 'failed' }));
     } finally {
-      if (!closing) timer = setTimeout(tick, instance.intervalMs - Date.now() % instance.intervalMs);
+      if (!closing) {
+        const now = Date.now();
+        timer = setTimeout(tick, nextCaptureAt(now) - now);
+      }
     }
   }
   void tick();

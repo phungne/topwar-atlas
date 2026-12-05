@@ -238,15 +238,13 @@ export async function createHttpHandler({
       if (cookieValue(req, 'topup_visit') !== token) {
         res.setHeader('Set-Cookie', cookie('topup_visit', token, sessionMs / 1000, secureCookies));
       }
-      if (route === '/') {
-        try {
-          send(200, await readFile(new URL('index.html', distDirectory)), 'text/html; charset=utf-8');
-          return true;
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-          fail(503, 'FRONTEND_BUILD_REQUIRED');
-          return true;
-        }
+      try {
+        send(200, await readFile(new URL('index.html', distDirectory)), 'text/html; charset=utf-8');
+        return true;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        fail(503, 'FRONTEND_BUILD_REQUIRED');
+        return true;
       }
     }
     if (method === 'GET' && (

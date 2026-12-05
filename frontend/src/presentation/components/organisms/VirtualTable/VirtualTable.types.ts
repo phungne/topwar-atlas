@@ -5,6 +5,7 @@ export interface IVirtualTableProps<T> {
   headers: string[];
   renderRow: (row: T) => ReactNode;
   getRowKey: (row: T) => string | number;
+  getRowClassName?: (row: T) => string | undefined;
   label: string;
   maxHeight?: number;
 }

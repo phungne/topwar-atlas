@@ -2,16 +2,25 @@ const dayMs = 86_400_000;
 const periods = new Map([['today', 1], ['3d', 3], ['1w', 7], ['1m', 30]]);
 const bangkokOffsetMs = 7 * 3_600_000;
 const maxChartSamples = 360;
+const captureStartUtcMs = 20 * 3_600_000;
+const captureWindowMs = 3_600_000;
+
+const captureSlot = now => Math.floor((now - captureStartUtcMs) / dayMs) * dayMs + captureStartUtcMs;
+
+export const nextCaptureAt = now => captureSlot(now) + dayMs;
 
 export function createPricing({ store, estimate, validate, clock, intervalMs }) {
   let inFlight;
   return {
     capture() {
       if (inFlight) return inFlight;
-      const slot = Math.floor(clock() / intervalMs) * intervalMs;
+      const now = clock();
+      const slot = captureSlot(now);
+      if (now - slot >= captureWindowMs) return Promise.resolve('outside-capture-window');
       inFlight = Promise.resolve().then(async () => {
         if (await store.hasSnapshot(slot)) return 'already-captured';
         const { revision, document } = await store.currentPrices();
+        if (!(await store.claimCapture(slot))) return 'already-attempted';
         const data = await estimate(document);
         const hasFreshFx = data.packages.some(entry => entry.options.some(option => option.fxStatus === 'fresh'));
         if (!hasFreshFx) return 'upstream-unavailable';

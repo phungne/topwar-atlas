@@ -1,11 +1,8 @@
 name: Capture prices
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/capture-prices.yml", "api/runtime.mjs"]
   schedule:
-    - cron: "17 * * * *"
-  workflow_dispatch:
+    # 03:00 Asia/Ho_Chi_Minh on the following calendar day.
+    - cron: "0 20 * * *"
 permissions:
   id-token: write
 jobs:

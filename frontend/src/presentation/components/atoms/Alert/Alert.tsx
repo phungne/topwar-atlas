@@ -1,5 +1,5 @@
-import type { IAlertProps } from './Alert.types';
 import { mergeClass } from '../../../utils/MergeClass/mergeClass';
+import type { IAlertProps } from './Alert.types';
 
 const variants = {
   error: 'border-red-200 bg-red-50 text-red-900',
@@ -10,11 +10,11 @@ const variants = {
 
 export const Alert = ({ children, variant, action }: IAlertProps) => (
   <div
-    role={variant === 'error' ? 'alert' : 'status'}
     className={mergeClass(
       'flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm',
       variants[variant],
     )}
+    role={variant === 'error' ? 'alert' : 'status'}
   >
     <div>{children}</div>
     {action}

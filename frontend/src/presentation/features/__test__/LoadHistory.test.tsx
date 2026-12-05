@@ -6,11 +6,12 @@ import {
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { historyOptions } from '../../../application/usecases/LoadHistory/LoadHistory';
+
+import { loadHistoryUseCase } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase';
 import type {
-  THistoryRange,
   IHistoryData,
   ITopupGateway,
+  THistoryRange,
 } from '../../../domain/types/Topup/Topup.types';
 
 const deferred = <T,>() => {
@@ -18,6 +19,7 @@ const deferred = <T,>() => {
   const promise = new Promise<T>((next) => {
     resolve = next;
   });
+
   return { promise, resolve };
 };
 
@@ -32,6 +34,7 @@ describe('history query behavior', () => {
         signal.addEventListener('abort', () => {
           firstAborted = true;
         });
+
         return first.promise;
       })
       .mockImplementationOnce(() => second.promise);
@@ -44,7 +47,7 @@ describe('history query behavior', () => {
     );
     const { result, rerender } = renderHook(
       ({ range }: { range: THistoryRange }) =>
-        useQuery(historyOptions(gateway, range, 'USD')),
+        useQuery(loadHistoryUseCase(gateway, range, 'USD')),
       { initialProps: { range: 'today' as THistoryRange }, wrapper },
     );
     await waitFor(() => expect(history).toHaveBeenCalledTimes(1));

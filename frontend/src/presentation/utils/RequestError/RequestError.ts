@@ -1,5 +1,6 @@
-import { RequestError } from '../../../domain/types/Request/Request';
 import i18next from 'i18next';
+
+import { RequestError } from '../../../domain/types/Request/Request';
 
 export const requestError = (error: unknown): string => {
   if (error instanceof RequestError) {

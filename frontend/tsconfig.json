@@ -12,10 +12,5 @@
     "exactOptionalPropertyTypes": true,
     "types": ["vite/client", "vitest/globals"]
   },
-  "include": [
-    "src",
-    "src/presentation/Router/Router/Router.types.ts",
-    "vite.config.mjs",
-    "eslint.config.js"
-  ]
+  "include": ["src", "config"]
 }

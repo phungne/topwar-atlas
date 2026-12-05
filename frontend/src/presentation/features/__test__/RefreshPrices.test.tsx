@@ -3,15 +3,16 @@ import {
   QueryClientProvider,
   useQuery,
 } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+
+import { QUERY_KEYS } from '../../../application/constants/QueryKeys/QueryKeys.constants';
+import { refreshPricesUseCase } from '../../../application/usecases/RefreshPricesUseCase/RefreshPricesUseCase';
 import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
-import { queryKeys } from '../../../application/usecases/QueryKeys/QueryKeys';
-import { latestPricesOptions } from '../../../application/usecases/RefreshPrices/RefreshPrices';
 
 describe('latest prices query', () => {
-  it('does not request on mount and retains data when refresh fails', async () => {
+  it('loads on mount and retains data when refresh fails', async () => {
     const snapshot = {
       generatedAt: '2026-12-01T00:00:00Z',
       capturedAt: '2026-12-01T00:01:00Z',
@@ -29,18 +30,16 @@ describe('latest prices query', () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(
-      () => useQuery(latestPricesOptions(gateway)),
+      () => useQuery(refreshPricesUseCase(gateway)),
       { wrapper },
     );
-    expect(latest).not.toHaveBeenCalled();
-    const refreshed = await act(async () => result.current.refetch());
+    await waitFor(() => expect(result.current.data).toEqual(snapshot));
     expect(latest).toHaveBeenCalledOnce();
-    expect(refreshed).toMatchObject({ data: snapshot });
-    expect(client.getQueryData(queryKeys.latest)).toEqual(snapshot);
+    expect(client.getQueryData(QUERY_KEYS.latest)).toEqual(snapshot);
     await act(async () => {
       await result.current.refetch();
     });
-    expect(client.getQueryData(queryKeys.latest)).toEqual(snapshot);
+    expect(client.getQueryData(QUERY_KEYS.latest)).toEqual(snapshot);
     expect(latest).toHaveBeenCalledTimes(2);
   });
 });

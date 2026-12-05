@@ -1,4 +1,4 @@
-import type { CatalogPackage } from '../../../domain/types/Pricing/Pricing';
+import type { ICatalogPackage } from '../../../domain/types/Catalog/Catalog.types';
 import type {
   ITopupGateway,
   THistoryRange,
@@ -26,6 +26,7 @@ export class TopupService implements ITopupGateway {
 
   async history(range: THistoryRange, currency: string, signal: AbortSignal) {
     const query = new URLSearchParams({ range, currency });
+
     return parseHistory(
       (await this.request.request(`/api/history?${query}`, { signal })).payload,
       currency,
@@ -36,6 +37,7 @@ export class TopupService implements ITopupGateway {
     const payload = (
       await this.request.request('/api/session', signal ? { signal } : {})
     ).payload;
+
     if (!isRecord(payload) || typeof payload.authenticated !== 'boolean') {
       return Promise.reject(new RequestError(502, 'INVALID_RESPONSE'));
     }
@@ -58,10 +60,11 @@ export class TopupService implements ITopupGateway {
       '/api/admin/prices',
       signal ? { signal } : {},
     );
+
     return parseCatalog(result.payload, result.headers.etag);
   }
 
-  async saveCatalog(catalog: CatalogPackage[], etag: string) {
+  async saveCatalog(catalog: ICatalogPackage[], etag: string) {
     await this.request.request('/api/admin/prices', {
       method: 'PUT',
       data: catalog,

@@ -1,16 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PropsWithChildren } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
+import type { PropsWithChildren } from 'react';
 import { initReactI18next } from 'react-i18next';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { pricingCore } from '../../../../domain/cores/Pricing/PricingCore';
+import { RequestError } from '../../../../domain/types/Request/Request';
 import type {
   ITopupGateway,
   IVersionedCatalog,
 } from '../../../../domain/types/Topup/Topup.types';
-import { currencies } from '../../../../domain/types/Pricing/Pricing';
-import { RequestError } from '../../../../domain/types/Request/Request';
 import { GatewayProvider } from '../../../components/providers/GatewayProvider/GatewayProvider';
 import { CatalogEditor } from '../CatalogEditor/CatalogEditor';
 
@@ -20,7 +21,7 @@ const catalog: IVersionedCatalog = {
     {
       package: 235000,
       rate: Object.fromEntries(
-        currencies.map((currency) => [
+        pricingCore.currencies.map((currency) => [
           currency,
           currency === 'VND' ? 235000 : 1,
         ]),
@@ -64,6 +65,7 @@ const renderEditor = (saveCatalog: ITopupGateway['saveCatalog']) => {
       <GatewayProvider gateway={gateway}>{children}</GatewayProvider>
     </QueryClientProvider>
   );
+
   return {
     client,
     ...render(<CatalogEditor catalog={catalog} onReload={vi.fn()} />, {

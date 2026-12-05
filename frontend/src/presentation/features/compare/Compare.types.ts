@@ -5,7 +5,6 @@ export interface ICompareRow {
   rate: string;
   status: string;
   stale: boolean;
-  fxDate: string;
-  provider: string;
+  country: string;
   beforeFee: number | null;
 }

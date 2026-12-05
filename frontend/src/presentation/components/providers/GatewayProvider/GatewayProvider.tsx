@@ -1,5 +1,5 @@
-import type { IGatewayProviderProps } from './GatewayProvider.types';
 import { GatewayContext } from './GatewayContext';
+import type { IGatewayProviderProps } from './GatewayProvider.types';
 
 export const GatewayProvider = ({
   gateway,

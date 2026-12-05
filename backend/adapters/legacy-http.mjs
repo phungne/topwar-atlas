@@ -4,7 +4,7 @@ import {currencies,normalizeRates,aggregateFxProviderValues,normalizeTopWarOffer
 import {validatePrices, estimatePackages} from '../domain/prices.mjs';
 const files={
  '/':'index.html','/app.mjs':'app.mjs','/engine.mjs':'engine.mjs','/style.css':'style.css',
- '/gold':'gold.html','/gold.mjs':'gold.mjs','/gold-engine.mjs':'gold-engine.mjs','/gold.css':'gold.css'
+ '/gold':'gold.html','/gold.html':'gold.html','/gold.mjs':'gold.mjs','/gold-engine.mjs':'gold-engine.mjs','/gold.css':'gold.css'
 };
 const MAX_TOPWAR_BYTES=1024*1024;
 const MAX_PRICE_BYTES=1024*1024;
@@ -55,7 +55,7 @@ function validateTopWarDocument(value){
  return value;
 }
 export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaultTopWarDataPath,
- priceDataDirectory=defaultPriceDataDirectory,goldDataPath=defaultGoldDataPath, readPriceDocument, handleRequest, onEstimator}={}){
+ priceDataDirectory=defaultPriceDataDirectory,goldDataPath=defaultGoldDataPath, readPriceDocument, readFxSnapshot, handleRequest, onEstimator}={}){
  const cache=new Map(),pending=new Map();
  const topWarCache={observation:null,pending:null,fingerprint:null,failure:null};
  const fxCache={observation:null,pending:null};
@@ -457,6 +457,13 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
   const fx=await refreshPaymentFx(currencies.filter(currency=>currency!=='VND'));
   return {schemaVersion:2,generatedAt:isoNow(),packages:estimatePackages(prices,fx)};
  }
+ async function savedFx(){
+  const snapshot=await readFxSnapshot();
+  return {
+   capturedAt:snapshot?.capturedAt??null,
+   options:new Map((snapshot?.data.packages[0]?.options??[]).map(option=>[option.currency,option])),
+  };
+ }
  onEstimator?.(createEstimate);
  return http.createServer(async(req,res)=>{
   const send=(status,data,type='application/json; charset=utf-8')=>{
@@ -477,12 +484,13 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
      return send(503,{error:{code:'PRICE_DATA_UNAVAILABLE',message:'Package price data is unavailable.'}});
     }
     const fullForeignCurrencies=currencies.filter(currency=>currency!=='VND');
-    const fxSnapshot=await refreshPaymentFx(fullForeignCurrencies);
+    const fxSnapshot=readFxSnapshot?(await savedFx()).options:await refreshPaymentFx(fullForeignCurrencies);
     const fx=Object.fromEntries(goldCurrencies.map(currency=>{
      if(currency==='VND')return [currency,{fxStatus:'not-required',vndPerUnit:1,
       fxLastUpdatedAt:null,fxEvidence:null}];
-     return [currency,fxSnapshot.get(currency)??{fxStatus:'unavailable',vndPerUnit:null,
-      fxLastUpdatedAt:null,fxEvidence:null}];
+     const rate=fxSnapshot.get(currency);
+     return [currency,{fxStatus:rate?.fxStatus??'unavailable',vndPerUnit:rate?.vndPerUnit??null,
+      fxLastUpdatedAt:rate?.fxLastUpdatedAt??null,fxEvidence:rate?.fxEvidence??null}];
     }));
     const unavailableFx=Object.values(fx).filter(value=>value.fxStatus==='unavailable').length;
     safeLog('gold_prices',{currencyCount:goldCurrencies.length,cardCount:goldCurrencies.length*10,unavailableFx});
@@ -506,6 +514,17 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
    if(url.pathname==='/api/rates'){
     const base=url.searchParams.get('base')??'VND';
     if(!currencies.includes(base))return send(400,{error:{code:'UNSUPPORTED_CURRENCY',message:'Unsupported currency'}});
+    if(readFxSnapshot){
+     const {capturedAt,options}=await savedFx();
+     const baseRate=base==='VND'?1:options.get(base)?.vndPerUnit;
+     const values={[base]:{rate:1,date:null}};
+     if(baseRate)for(const [currency,option] of options){
+      if(currency!==base&&option.vndPerUnit)values[currency]={rate:option.vndPerUnit/baseRate,date:option.fxLastUpdatedAt?.slice(0,10)??null};
+     }
+     const available=Boolean(capturedAt&&baseRate);
+     return send(available?200:503,{base,rates:values,source:'daily-snapshot',fetchedAt:capturedAt?Date.parse(capturedAt):null,
+      status:available?'cached':'unavailable'});
+    }
     const result=await rates(base);
     return send(result.status==='unavailable'?503:200,result);
    }
@@ -514,7 +533,14 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     if(!isValidIsoDate(date))return send(400,{error:{code:'INVALID_DATE',message:'Date must use YYYY-MM-DD'}});
     const topWar=await refreshTopWar();
     if(topWar.status==='unavailable')return send(503,{error:{code:'TOPWAR_MANUAL_DATA_UNAVAILABLE',message:'Manual Top War data is unavailable'}});
-    const fx=await refreshFx();
+    let fx;
+    if(readFxSnapshot){
+     const {capturedAt,options}=await savedFx();
+     const savedRates=Object.fromEntries([...options].filter(([,option])=>option.vndPerUnit).map(([currency,option])=>[
+      currency,{rate:option.vndPerUnit,sources:[option.fxEvidence?.selectedProvider].filter(Boolean),estimated:currency!=='VND'},
+     ]));
+     fx={status:capturedAt?'cached':'unavailable',observedAt:capturedAt,sources:['daily-snapshot'],rates:savedRates};
+    }else fx=await refreshFx();
     const normalized=normalizeTopWarOffers(topWar.exchangePayload||{});
     const ranked=rankTopWarOffers(normalized,{
      date,

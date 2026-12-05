@@ -1,6 +1,8 @@
-import type { PriceSnapshot } from '../Pricing/Pricing.types';
+import type { IPriceRow, IPriceSnapshot } from '../Pricing/Pricing.types';
 
-export interface HistoryPoint {
+export interface IHistoryPoint {
   date: Date;
-  snapshot: PriceSnapshot | null;
+  snapshot: IPriceSnapshot | null;
 }
+
+export type THistoryPointQuote = IPriceRow | null;

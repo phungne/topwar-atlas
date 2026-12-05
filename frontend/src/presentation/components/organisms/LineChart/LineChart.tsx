@@ -1,4 +1,5 @@
 import { LineChart as MuiLineChart } from '@mui/x-charts/LineChart';
+
 import type { ILineChartProps } from './LineChart.types';
 
 export const LineChart = ({
@@ -11,12 +12,9 @@ export const LineChart = ({
   unavailable,
 }: ILineChartProps) => (
   <MuiLineChart
-    height={360}
     skipAnimation
-    title={title}
     desc={description}
-    xAxis={[{ scaleType: 'time', data: dates, valueFormatter: formatDate }]}
-    yAxis={[{ valueFormatter: formatMoney }]}
+    height={360}
     margin={{ left: 82, right: 12, top: 20, bottom: 24 }}
     series={series.map((entry) => ({
       id: entry.id,
@@ -28,5 +26,8 @@ export const LineChart = ({
       valueFormatter: (value) =>
         value === null ? unavailable : formatMoney(value),
     }))}
+    title={title}
+    xAxis={[{ scaleType: 'time', data: dates, valueFormatter: formatDate }]}
+    yAxis={[{ valueFormatter: formatMoney }]}
   />
 );

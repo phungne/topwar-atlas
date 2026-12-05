@@ -38,7 +38,7 @@ async function canCapture(req) {
       payload.repository === 'phungne/topwar-atlas' &&
       payload.ref === 'refs/heads/main' &&
       payload.workflow_ref === 'phungne/topwar-atlas/.github/workflows/capture-prices.yml@refs/heads/main' &&
-      ['schedule', 'workflow_dispatch', 'push'].includes(payload.event_name);
+      payload.event_name === 'schedule';
   } catch {
     return false;
   }

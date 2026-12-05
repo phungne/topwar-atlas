@@ -1,25 +1,61 @@
 import { Link } from '@tanstack/react-router';
-import { Suspense, useState } from 'react';
-import { useLocale } from '../../locales/UseLocale/useLocale';
+import {
+  ChartNoAxesCombined,
+  ChevronRight,
+  Coins,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+} from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
+
 import { didInitialLocaleLoadFail } from '../../../infrastructure/locales/InitializeI18n/InitializeI18n';
+import { resolveLocale } from '../../../infrastructure/locales/Locale/Locale';
+import {
+  DEFAULT_LOCALE,
+  SUPPORTED_LOCALES,
+} from '../../../infrastructure/locales/Locale/Locale.constants';
 import { Alert } from '../../components/atoms/Alert/Alert';
-import { Admin } from '../admin/Admin';
-import { Compare } from '../compare/Compare';
-import { History } from '../history/History';
+import { Button } from '../../components/atoms/Button/Button';
+import { useLocale } from '../../hooks/UseLocale/useLocale';
+import type { TAppView } from '../../Router/ParseAppSearch/ParseAppSearch.types';
 import {
   APP_VIEWS,
   DEFAULT_CURRENCY,
   DEFAULT_RANGE,
 } from '../../Router/Router/Router.constants';
-import type { TAppView } from '../../Router/ParseAppSearch/ParseAppSearch.types';
-import type { IAppShellProps } from './AppShell.types';
 import { mergeClass } from '../../utils/MergeClass/mergeClass';
+import { GoldCalculator } from '../gold/GoldCalculator';
+import type { IAppShellProps } from './AppShell.types';
+
+const Admin = lazy(async () => {
+  const module = await import('../admin/Admin');
+
+  return { default: module.Admin };
+});
+const Compare = lazy(async () => {
+  const module = await import('../compare/Compare');
+
+  return { default: module.Compare };
+});
+const History = lazy(async () => {
+  const module = await import('../history/History');
+
+  return { default: module.History };
+});
 
 const views: TAppView[] = [
   APP_VIEWS.COMPARE,
   APP_VIEWS.HISTORY,
   APP_VIEWS.ADMIN,
 ];
+
+const viewIcons = {
+  [APP_VIEWS.COMPARE]: LayoutDashboard,
+  [APP_VIEWS.HISTORY]: ChartNoAxesCombined,
+  [APP_VIEWS.ADMIN]: Settings,
+};
 
 export const AppShell = ({
   view,
@@ -29,8 +65,11 @@ export const AppShell = ({
 }: IAppShellProps) => {
   const { t, locale, persistLocale } = useLocale();
   const [localeError, setLocaleError] = useState(didInitialLocaleLoadFail());
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
   const changeLocale = async (value: string) => {
-    const next = value === 'en-US' ? 'en-US' : 'vi-VN';
+    const next = resolveLocale(value);
+
     try {
       await onLocale(next);
       persistLocale(next);
@@ -41,62 +80,115 @@ export const AppShell = ({
   };
 
   return (
-    <>
+    <div className="dashboard-shell" data-sidebar-collapsed={sidebarCollapsed}>
       <header className="masthead">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
-          <Link
-            to="/"
-            search={{
-              view: APP_VIEWS.COMPARE,
-              range: DEFAULT_RANGE,
-              currency: DEFAULT_CURRENCY,
-            }}
-            className="brand"
-          >
-            <span aria-hidden="true" className="brand-mark">
-              <span />
-              <span />
-              <span />
-            </span>
-            <strong>{t('product')}</strong>
-          </Link>
-          <nav aria-label={t('product')} className="primary-nav">
-            {views.map((item) => (
-              <Link
-                key={item}
-                to="/"
-                search={{ view: item, range, currency }}
-                aria-current={item === view ? 'page' : undefined}
-                className={mergeClass(item === view && 'selected-link')}
-              >
-                {t(item)}
-              </Link>
-            ))}
-            <a href="/gold">{t('gold')}</a>
-          </nav>
-          <label className="ml-auto flex items-center gap-2 text-sm font-medium">
-            <span>{t('language')}</span>
-            <select
-              className="rounded-md border border-slate-300 bg-white px-3 py-2"
-              value={locale}
-              onChange={(event) => void changeLocale(event.target.value)}
+        <div className="dashboard-sidebar">
+          <div className="dashboard-sidebar-heading">
+            <Link
+              aria-label={t('product')}
+              className="brand"
+              search={{
+                view: APP_VIEWS.COMPARE,
+                range: DEFAULT_RANGE,
+                currency: DEFAULT_CURRENCY,
+              }}
+              to="/"
             >
-              <option value="vi-VN">Tiếng Việt</option>
-              <option value="en-US">English</option>
-            </select>
-          </label>
+              <span aria-hidden="true" className="brand-mark">
+                <span />
+                <span />
+                <span />
+              </span>
+              <strong>{t('product')}</strong>
+            </Link>
+            <Button
+              aria-controls="dashboard-navigation"
+              aria-expanded={!sidebarCollapsed}
+              aria-label={t(
+                sidebarCollapsed ? 'expandSidebar' : 'collapseSidebar',
+              )}
+              className="dashboard-sidebar-toggle"
+              variant="secondary"
+              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen aria-hidden="true" size={20} />
+              ) : (
+                <PanelLeftClose aria-hidden="true" size={20} />
+              )}
+            </Button>
+          </div>
+          <nav
+            aria-label={t('product')}
+            className="primary-nav"
+            id="dashboard-navigation"
+          >
+            {views.map((item) => {
+              const Icon = viewIcons[item];
+
+              return (
+                <Link
+                  key={item}
+                  aria-current={item === view ? 'page' : undefined}
+                  aria-label={t(item)}
+                  className={mergeClass(item === view && 'selected-link')}
+                  search={{ view: item, range, currency }}
+                  title={sidebarCollapsed ? t(item) : undefined}
+                  to="/"
+                >
+                  <Icon aria-hidden="true" size={20} />
+                  <span>{t(item)}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="dashboard-nav-arrow"
+                    size={16}
+                  />
+                </Link>
+              );
+            })}
+            <Link
+              aria-current={view === 'gold' ? 'page' : undefined}
+              aria-label={t('gold')}
+              className={view === 'gold' ? 'selected-link' : undefined}
+              title={sidebarCollapsed ? t('gold') : undefined}
+              to="/gold"
+            >
+              <Coins aria-hidden="true" size={20} />
+              <span>{t('gold')}</span>
+              <ChevronRight
+                aria-hidden="true"
+                className="dashboard-nav-arrow"
+                size={16}
+              />
+            </Link>
+          </nav>
+          <DropDown
+            className="dashboard-language"
+            label={t('language')}
+            value={locale}
+            onValueChange={(value) => void changeLocale(value)}
+          >
+            {SUPPORTED_LOCALES.map((supportedLocale) => (
+              <option key={supportedLocale} value={supportedLocale}>
+                {supportedLocale === DEFAULT_LOCALE ? 'Tiếng Việt' : 'English'}
+              </option>
+            ))}
+          </DropDown>
         </div>
       </header>
-      <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-7">
+      <main className="dashboard-content">
         {localeError && <Alert variant="error">{t('localeLoadFailed')}</Alert>}
         <Suspense fallback={<p role="status">{t('loading')}</p>}>
           {view === APP_VIEWS.COMPARE && <Compare />}
           {view === APP_VIEWS.HISTORY && (
-            <History range={range} currency={currency} />
+            <History currency={currency} range={range} />
           )}
           {view === APP_VIEWS.ADMIN && <Admin />}
+          {view === 'gold' && <GoldCalculator title={t('gold')} />}
         </Suspense>
       </main>
-    </>
+    </div>
   );
 };
+
+import { DropDown } from '../../components/atoms/DropDown/DropDown';

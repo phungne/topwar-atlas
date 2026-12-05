@@ -7,6 +7,10 @@ import {
 } from './gold-engine.mjs';
 
 const $=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).get('embedded')==='1'){
+ document.body.classList.add('embedded');
+ document.querySelector('.page-nav').hidden=true;
+}
 let currentData=null;
 let requestInFlight=false;
 let refreshFailure=null;

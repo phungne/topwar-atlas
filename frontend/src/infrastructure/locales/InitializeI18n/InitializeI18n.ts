@@ -1,7 +1,14 @@
 import i18next, { type i18n } from 'i18next';
 import HttpBackend from 'i18next-http-backend';
 import { initReactI18next } from 'react-i18next';
-import type { TLocale } from '../../adapters/browserLocale';
+
+import { resolveLocale } from '../Locale/Locale';
+import {
+  DEFAULT_LOCALE,
+  FALLBACK_LOCALE,
+  SUPPORTED_LOCALES,
+} from '../Locale/Locale.constants';
+import type { TLocale } from '../Locale/Locale.types';
 import type {
   IInitialLocaleResult,
   ILocaleClient,
@@ -13,9 +20,8 @@ export const switchLocaleAtomically = async (
   client: ILocaleClient,
   locale: TLocale,
 ): Promise<void> => {
-  const previous: TLocale = client.language.startsWith('en')
-    ? 'en-US'
-    : 'vi-VN';
+  const previous = resolveLocale(client.language);
+
   try {
     await client.loadLanguages(locale);
     if (!client.hasResourceBundle(locale, 'translation'))
@@ -33,10 +39,12 @@ export const resolveInitialLocaleAtomically = async (
 ): Promise<IInitialLocaleResult> => {
   try {
     await switchLocaleAtomically(client, preferredLocale);
+
     return { locale: preferredLocale, failed: false };
   } catch {
-    await client.changeLanguage('vi-VN');
-    return { locale: 'vi-VN', failed: true };
+    await client.changeLanguage(FALLBACK_LOCALE);
+
+    return { locale: FALLBACK_LOCALE, failed: true };
   }
 };
 
@@ -47,9 +55,9 @@ export const initializeI18n = async (
     .use(HttpBackend)
     .use(initReactI18next)
     .init({
-      lng: 'vi-VN',
-      fallbackLng: 'vi-VN',
-      supportedLngs: ['vi-VN', 'en-US'],
+      lng: DEFAULT_LOCALE,
+      fallbackLng: FALLBACK_LOCALE,
+      supportedLngs: SUPPORTED_LOCALES,
       load: 'currentOnly',
       ns: ['translation'],
       defaultNS: 'translation',
@@ -61,6 +69,7 @@ export const initializeI18n = async (
 
   const result = await resolveInitialLocaleAtomically(i18next, preferredLocale);
   initialLocaleLoadFailed = result.failed;
+
   return i18next;
 };
 

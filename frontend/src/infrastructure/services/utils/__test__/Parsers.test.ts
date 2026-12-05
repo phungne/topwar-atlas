@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { currencies } from '../../../../domain/types/Pricing/Pricing';
+
+import { pricingCore } from '../../../../domain/cores/Pricing/PricingCore';
 import { RequestError } from '../../../../domain/types/Request/Request';
 import { parseCatalog, parseHistory, parseSnapshot } from '../Parsers/Parsers';
 
@@ -24,7 +25,7 @@ const evidence = {
   ],
   lastUsable: null,
 };
-const options = currencies.map((currency) => ({
+const options = pricingCore.currencies.map((currency) => ({
   currency,
   nativeAmount: currency === 'VND' ? 235000 : 10,
   fxStatus: currency === 'VND' ? 'not-required' : 'fresh',
@@ -38,9 +39,11 @@ const snapshot = {
   capturedAt: '2026-12-01T00:01:00Z',
   packages: [{ packageId: 'package-235000-vnd', packageVnd: 235000, options }],
 };
+
 const packageOf = (data: typeof snapshot) => {
   const pack = data.packages[0];
   if (!pack) throw new Error('fixture package missing');
+
   return pack;
 };
 

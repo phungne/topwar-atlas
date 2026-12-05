@@ -1,13 +1,8 @@
-import type { IPanelProps } from './Panel.types';
 import { mergeClass } from '../../../utils/MergeClass/mergeClass';
+import type { IPanelProps } from './Panel.types';
 
 export const Panel = ({ children, className = '' }: IPanelProps) => (
-  <section
-    className={mergeClass(
-      'rounded-xl border border-slate-200 bg-white shadow-sm',
-      className,
-    )}
-  >
+  <section className={mergeClass('dashboard-panel', className)}>
     {children}
   </section>
 );

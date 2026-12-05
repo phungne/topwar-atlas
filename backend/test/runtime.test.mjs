@@ -44,7 +44,8 @@ test('libSQL adapter keeps snapshot history and atomically versions price edits'
   const storage = await openTursoStore({ url: pathToFileURL(join(directory, 'data.db')).href });
   let app;
   try {
-    app = await fixture({ storage, fetcher: async () => ({ ok: true, json: async () => frankfurter }) });
+    app = await fixture({ storage, clock: () => Date.parse('2026-12-04T20:00:00Z'),
+      fetcher: async () => ({ ok: true, json: async () => frankfurter }) });
     assert.equal(await app.capture(), 'captured');
     assert.equal(await app.capture(), 'already-captured');
     const at = new Date().toISOString();
@@ -61,8 +62,8 @@ test('libSQL adapter keeps snapshot history and atomically versions price edits'
   }
 });
 
-test('scheduled capture persists once per slot, reads never refresh and an outage preserves history', async () => {
-  let now = Date.parse('2026-12-05T00:00:00Z');
+test('daily capture accepts only the 03:00 hour in Vietnam and reads never refresh', async () => {
+  let now = Date.parse('2026-12-04T19:59:59Z');
   let upstreamCalls = 0;
   let offline = false;
   const directory = await mkdtemp(join(tmpdir(), 'game-topup-runtime-'));
@@ -79,24 +80,41 @@ test('scheduled capture persists once per slot, reads never refresh and an outag
   try {
     app = await fixture(options);
     assert.equal((await app.request('/api/topwar-payment-estimates')).status, 503);
+    await app.request('/api/gold-prices');
+    assert.equal((await app.request('/api/rates')).status, 503);
+    assert.equal(await app.capture(), 'outside-capture-window');
     assert.equal(upstreamCalls, 0);
+    now += 1000;
     assert.deepEqual(await Promise.all([app.capture(), app.capture()]), ['captured', 'captured']);
     assert.equal(await app.capture(), 'already-captured');
     assert.equal(upstreamCalls, 1);
     const latest = await (await app.request('/api/topwar-payment-estimates')).json();
-    assert.equal(latest.capturedAt, '2026-12-05T00:00:00.000Z');
+    assert.equal(latest.capturedAt, '2026-12-04T20:00:00.000Z');
     assert.equal(latest.priceRevision, 1);
     now += 3_600_000;
+    assert.equal(await app.capture(), 'outside-capture-window');
+    const gold = await (await app.request('/api/gold-prices')).json();
+    assert.equal(gold.fx.USD.vndPerUnit, 27000);
+    const rates = await (await app.request('/api/rates')).json();
+    assert.equal(rates.rates.USD.rate, 27000);
+    await app.request('/api/topwar-cheapest-daily');
+    assert.equal(upstreamCalls, 1);
+    now += 23 * 3_600_000;
     offline = true;
     assert.equal(await app.capture(), 'upstream-unavailable');
+    const failedCalls = upstreamCalls;
+    assert.equal(await app.capture(), 'already-attempted');
+    assert.equal(upstreamCalls, failedCalls);
     assert.deepEqual(await (await app.request('/api/topwar-payment-estimates')).json(), latest);
-    const history = await (await app.request('/api/history?range=today&currency=USD')).json();
+    const history = await (await app.request('/api/history?range=3d&currency=USD')).json();
     assert.equal(history.intervalMs, 3_600_000);
     assert.equal(history.snapshots.length, 1);
     assert.deepEqual(history.snapshots[0].data.packages[0].options.map(option => option.currency), ['USD']);
     assert.equal((await app.request('/api/history?range=invalid')).status, 400);
     await app.close();
     app = await fixture(options);
+    assert.equal(await app.capture(), 'already-attempted');
+    assert.equal(upstreamCalls, failedCalls);
     assert.deepEqual(await (await app.request('/api/topwar-payment-estimates')).json(), latest);
   } finally {
     await app?.close();

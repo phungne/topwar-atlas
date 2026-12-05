@@ -33,6 +33,7 @@ const fetcher = async () => ({
 });
 const app = await buildServer({
   dbPath: process.env.SMOKE_DATABASE,
+  clock: () => Date.parse('2026-12-04T20:00:00Z'),
   adminUser: process.env.SMOKE_USER,
   adminPassword: process.env.SMOKE_PASSWORD,
   fetcher,
@@ -95,34 +96,93 @@ def smoke(url):
         page.on("request", lambda request: price_requests.append(request.url)
                 if PRICE_API in request.url else None)
         page.clock.install()
-        page.goto(url, referer="https://referrer.example/?private=value")
+        with page.expect_response(lambda response: PRICE_API in response.url) as initial_prices:
+            page.goto(url, referer="https://referrer.example/?private=value")
+        assert initial_prices.value.ok
+        results = page.locator(".dashboard-grid-table").first
+        expect(results.locator("tbody tr")).to_have_count(8)
+        expect(results.get_by_role("columnheader", name="Nguồn", exact=True)).to_have_count(0)
         expect(page.get_by_role("heading", name="Tìm phương án nạp phù hợp")).to_be_visible()
+        toggle = page.get_by_role("button", name="Thu gọn menu")
+        toggle.click()
+        expect(page.get_by_role("link", name="Lịch sử giá")).to_be_hidden()
+        page.get_by_role("button", name="Mở rộng menu").click()
+        expect(page.get_by_role("link", name="Lịch sử giá")).to_be_visible()
+        page.set_viewport_size({"width": 1440, "height": 900})
+        sidebar = page.locator(".dashboard-sidebar")
+        expanded_width = sidebar.bounding_box()["width"]
+        toggle.focus()
+        toggle.press("Enter")
+        expect(page.get_by_role("button", name="Mở rộng menu")).to_have_attribute("aria-expanded", "false")
+        expect(page.get_by_role("link", name="Lịch sử giá")).to_be_visible()
+        assert sidebar.bounding_box()["width"] < expanded_width
+        page.get_by_role("button", name="Mở rộng menu").click()
+        page.set_viewport_size({"width": 390, "height": 844})
+        filters = page.get_by_role("group", name="Xếp hạng chi phí")
+        expect(filters.get_by_role("spinbutton", name="Phí Visa (%)")).to_be_visible()
+        expect(filters.get_by_role("spinbutton", name="Giá mỗi phiếu Funtap (VND)")).to_be_visible()
+        expect(page.locator(".hero")).to_contain_text("Ước tính gồm phí Visa")
+        package = page.get_by_role("combobox", name="Giá Funtap", exact=True)
+        expect(package.locator('option[value="26000"]')).to_contain_text("192")
+        expect(package.locator('option[value="26000"]')).to_contain_text("22.272")
+        package.select_option("52000")
+        expect(package).to_have_value("52000")
+        package.select_option("235000")
+        ticket_price = page.get_by_role("spinbutton", name="Giá mỗi phiếu Funtap (VND)")
+        ticket_price.fill("100")
+        expect(package.locator('option[value="26000"]')).to_contain_text("19.200")
+        ticket_price.fill("116")
         page.clock.fast_forward(60 * 60 * 1000)
-        assert not price_requests, f"Price data loaded without a click: {price_requests}"
+        assert len(price_requests) == 1, "Filters or polling fetched price data again"
 
         with page.expect_response(lambda response: PRICE_API in response.url) as response:
-            page.get_by_role("button", name="Cập nhật giá", exact=True).click()
+            page.get_by_role("button", name="Xem Giá", exact=True).click()
         assert response.value.ok, (response.value.status, response.value.request.method, response.value.text())
         expect(page.get_by_role("heading", name="Xếp hạng chi phí")).to_be_visible()
-        assert len(price_requests) == 1
+        assert len(price_requests) == 2
+        expect(results.locator("tbody tr")).to_have_count(8)
+        page.get_by_role("button", name="Trang sau").click()
+        expect(page.get_by_role("button", name="2", exact=True)).to_have_attribute("aria-current", "page")
+        expect(results.get_by_role("columnheader", name="Quốc gia / khu vực")).to_be_visible()
+        expect(results.get_by_role("columnheader", name="Cập nhật FX")).to_have_count(0)
+        page.get_by_role("button", name="1", exact=True).click()
+        highlighted = results.locator(".dashboard-funtap-row")
+        next_page = page.get_by_role("button", name="Trang sau")
+        while not highlighted.count() and next_page.is_enabled():
+            next_page.click()
+        expect(highlighted).to_contain_text("Funtap")
+        expect(highlighted).to_contain_text("Việt Nam")
+        page.get_by_role("combobox", name="Sắp xếp theo tổng ước tính").select_option("descending")
+        for width in (360, 899, 900, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), width
+            header = results.locator("thead th").first.bounding_box()
+            cell = results.locator("tbody tr").first.locator("th").bounding_box()
+            assert abs(header["x"] - cell["x"]) < 1, width
+        page.set_viewport_size({"width": 390, "height": 844})
         page.route(f"**{PRICE_API}", lambda route: route.abort())
-        page.get_by_role("button", name="Cập nhật giá", exact=True).click()
+        page.get_by_role("button", name="Xem Giá", exact=True).click()
         expect(page.get_by_text("Cập nhật thất bại.", exact=False)).to_be_visible()
         expect(page.get_by_role("heading", name="Xếp hạng chi phí")).to_be_visible()
         page.unroute(f"**{PRICE_API}")
-        assert len(price_requests) == 2
+        assert len(price_requests) == 3
 
         language = page.get_by_role("combobox", name="Ngôn ngữ")
         language.select_option("en-US")
         expect(page.get_by_role("heading", name="Cost ranking")).to_be_visible()
-        assert len(price_requests) == 2, "Changing locale fetched price data again"
-        page.reload()
+        assert len(price_requests) == 3, "Changing locale fetched price data again"
+        with page.expect_response(lambda response: PRICE_API in response.url) as reopened_prices:
+            page.reload()
+        assert reopened_prices.value.ok
         expect(page.get_by_role("heading", name="Find the best top-up option")).to_be_visible()
         page.clock.fast_forward(60 * 60 * 1000)
-        assert len(price_requests) == 2, "Reload or polling fetched price data"
+        assert len(price_requests) == 4, "Reload did not fetch once or polling fetched again"
 
         page.get_by_role("link", name="Price history", exact=True).click()
         expect(page.get_by_role("heading", name="Compare prices over time")).to_be_visible()
+        currency = page.get_by_role("combobox", name="Payment currency")
+        currency.select_option("EUR")
+        expect(currency).to_have_value("EUR")
         for label, query in (("3 days", "3d"), ("1 week", "1w"), ("1 month", "1m"), ("Today", "today")):
             with page.expect_response(lambda response: response.request.method == "GET"
                                       and f"/api/history?range={query}" in response.url) as history:
@@ -131,7 +191,7 @@ def smoke(url):
             assert len(history.value.json()["snapshots"]) >= 1
             expect(page.get_by_role("button", name=label, exact=True)).to_have_attribute("aria-pressed", "true")
             expect(page.locator("main svg").last).to_be_visible()
-        assert len(price_requests) == 2, "History requested the manual comparison endpoint"
+        assert len(price_requests) == 4, "History requested the comparison endpoint"
 
         direct = page.request.put(f"{url}/api/admin/prices", data=[], headers={"Origin": url})
         assert direct.status == 401
@@ -151,6 +211,36 @@ def smoke(url):
         page.get_by_role("button", name="Sign out", exact=True).click()
         expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Save version")).to_have_count(0)
+        with page.expect_response(lambda response: response.url.endswith("/gold.css")) as stylesheet:
+            page.locator('nav a[href="/gold"]').click()
+        assert stylesheet.value.ok
+        assert "text/css" in stylesheet.value.headers["content-type"]
+        expect(page).to_have_url(f"{url}/gold")
+        expect(page.locator('nav a[href="/gold"]')).to_have_attribute("aria-current", "page")
+        expect(page.get_by_role("link", name="Price history", exact=True)).to_be_visible()
+        gold = page.frame_locator("main iframe")
+        assert gold.locator("body").evaluate("(body) => getComputedStyle(body).backgroundColor") == "rgb(247, 248, 252)"
+        expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
+        expect(gold.locator("#results")).to_be_hidden()
+        gold.get_by_role("button", name="Tính toán").click()
+        expect(gold.locator("#results")).to_be_visible()
+        for width in (390, 1440):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.wait_for_function("""() => {
+              const frame = document.querySelector('main iframe');
+              const root = frame?.contentDocument?.documentElement;
+              return root && getComputedStyle(root).overflowY === 'hidden'
+                && root.scrollHeight <= frame.clientHeight + 1;
+            }""")
+            gold.locator("footer").scroll_into_view_if_needed()
+            assert page.evaluate("window.scrollY") > 0
+            assert gold.locator("html").evaluate("(root) => root.scrollTop") == 0
+        page.go_back()
+        expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
+        page.goto(f"{url}/gold")
+        expect(page.locator('nav a[href="/gold"]')).to_have_attribute("aria-current", "page")
+        expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         assert not page_errors, f"Browser raised errors: {page_errors}"
         browser.close()
 

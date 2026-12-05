@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+
+import { HISTORY_RANGES } from '../../../domain/constants/routing';
 import { parseAppSearch } from '../ParseAppSearch/ParseAppSearch';
 import {
   APP_VIEWS,
   DEFAULT_CURRENCY,
   DEFAULT_RANGE,
 } from '../Router/Router.constants';
-import { HISTORY_RANGES } from '../../../domain/constants/routing';
 
 describe('presentation route search validation', () => {
   it('preserves valid legacy query views and history state', () => {

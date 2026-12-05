@@ -1,20 +1,18 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
+
+import { loadHistoryUseCase } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase';
 import { HISTORY_RANGES } from '../../../domain/constants/routing';
-import { historyOptions } from '../../../application/usecases/LoadHistory/LoadHistory';
-import { buildTimeline, getQuote } from '../../../domain/types/History/History';
-import {
-  currencies,
-  denominations,
-} from '../../../domain/types/Pricing/Pricing';
+import { historyCore } from '../../../domain/cores/History/HistoryCore';
+import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
-import { LineChart } from '../../components/organisms/LineChart/LineChart';
 import { Panel } from '../../components/molecules/Panel/Panel';
-import { requestError } from '../../utils/RequestError/RequestError';
-import { useLocale } from '../../locales/UseLocale/useLocale';
+import { LineChart } from '../../components/organisms/LineChart/LineChart';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
+import { useLocale } from '../../hooks/UseLocale/useLocale';
 import { APP_VIEWS } from '../../Router/Router/Router.constants';
+import { requestError } from '../../utils/RequestError/RequestError';
 import type { IHistoryProps } from './History.types';
 
 const colors = [
@@ -33,12 +31,14 @@ export const History = ({ range, currency }: IHistoryProps) => {
   const navigate = useNavigate();
   const gateway = useGateway();
   const [selected, setSelected] = useState([131000, 235000, 529000]);
-  const query = useQuery(historyOptions(gateway, range, currency));
+  const query = useQuery(loadHistoryUseCase(gateway, range, currency));
   const snapshots = query.data?.snapshots ?? [];
-  const points = buildTimeline(snapshots, query.data?.intervalMs);
+  const points = historyCore.buildTimeline(snapshots, query.data?.intervalMs);
   const lines = selected.map((denomination) => ({
     denomination,
-    quotes: points.map((point) => getQuote(point, denomination, currency)),
+    quotes: points.map((point) =>
+      historyCore.getQuote(point, denomination, currency),
+    ),
   }));
   const hasStale = lines.some(({ quotes }) =>
     quotes.some((quote) => quote?.fxStatus === 'stale'),
@@ -73,7 +73,7 @@ export const History = ({ range, currency }: IHistoryProps) => {
         <p className="mt-2 text-slate-600">{t('historyIntro')}</p>
       </section>
       <Panel className="space-y-4 p-4 sm:p-6">
-        <div className="flex flex-wrap gap-2" aria-label={t('ranges')}>
+        <div aria-label={t('ranges')} className="flex flex-wrap gap-2">
           {HISTORY_RANGES.map((value) => (
             <Button
               key={value}
@@ -85,33 +85,30 @@ export const History = ({ range, currency }: IHistoryProps) => {
             </Button>
           ))}
         </div>
-        <label className="field max-w-xs">
-          {t('channel')}
-          <select
-            value={currency}
-            onChange={(event) =>
-              void updateSearch({ currency: event.target.value })
-            }
-          >
-            {[...currencies].sort().map((entry) => (
-              <option key={entry} value={entry}>
-                {entry}
-              </option>
-            ))}
-          </select>
-        </label>
+        <DropDown
+          className="max-w-xs"
+          label={t('channel')}
+          value={currency}
+          onValueChange={(value) => void updateSearch({ currency: value })}
+        >
+          {[...pricingCore.currencies].sort().map((entry) => (
+            <option key={entry} value={entry}>
+              {entry}
+            </option>
+          ))}
+        </DropDown>
         <div
-          className="flex flex-wrap gap-2"
           aria-label={t('denominations')}
+          className="flex flex-wrap gap-2"
           role="group"
         >
-          {denominations.map((denomination) => (
+          {pricingCore.denominations.map((denomination) => (
             <Button
               key={denomination}
+              aria-pressed={selected.includes(denomination)}
               variant={
                 selected.includes(denomination) ? 'primary' : 'secondary'
               }
-              aria-pressed={selected.includes(denomination)}
               onClick={() => toggle(denomination)}
             >
               {money.format(denomination)}
@@ -119,18 +116,18 @@ export const History = ({ range, currency }: IHistoryProps) => {
           ))}
         </div>
         {query.isPending && (
-          <p role="status" className="text-slate-600">
+          <p className="text-slate-600" role="status">
             {t('loading')}
           </p>
         )}
         {query.isError && (
           <Alert
-            variant="error"
             action={
-              <Button onClick={() => void query.refetch()} variant="secondary">
+              <Button variant="secondary" onClick={() => void query.refetch()}>
                 {t('retry')}
               </Button>
             }
+            variant="error"
           >
             {requestError(query.error)}
           </Alert>
@@ -146,17 +143,19 @@ export const History = ({ range, currency }: IHistoryProps) => {
         {hasQuotes && (
           <div className="min-w-0">
             <LineChart
-              title={t('historyTitle')}
-              description={`${rangeLabel(range)} · ${currency} · ${t('historyFee')} ${t('historyGap')}`}
               dates={points.map(({ date }) => date)}
+              description={`${rangeLabel(range)} · ${currency} · ${t('historyFee')} ${t('historyGap')}`}
+              formatDate={(value) => chartDate.format(value)}
+              formatMoney={(value) => money.format(value)}
               series={lines.map(({ denomination, quotes }) => ({
                 id: String(denomination),
                 label: money.format(denomination),
-                color: colors[denominations.indexOf(denomination)] ?? '#057979',
+                color:
+                  colors[pricingCore.denominations.indexOf(denomination)] ??
+                  '#057979',
                 data: quotes.map((quote) => quote?.estimateVnd ?? null),
               }))}
-              formatDate={(value) => chartDate.format(value)}
-              formatMoney={(value) => money.format(value)}
+              title={t('historyTitle')}
               unavailable={t('unavailable')}
             />
           </div>
@@ -168,4 +167,7 @@ export const History = ({ range, currency }: IHistoryProps) => {
     </div>
   );
 };
+
 import { useQuery } from '@tanstack/react-query';
+
+import { DropDown } from '../../components/atoms/DropDown/DropDown';

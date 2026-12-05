@@ -1,5 +1,5 @@
 import { HISTORY_RANGES } from '../../../domain/constants/routing';
-import { currencies } from '../../../domain/types/Pricing/Pricing';
+import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import {
   APP_VIEWS,
   DEFAULT_CURRENCY,
@@ -17,7 +17,8 @@ export const parseAppSearch = (
   range:
     HISTORY_RANGES.find((range) => range === search.range) ?? DEFAULT_RANGE,
   currency:
-    typeof search.currency === 'string' && currencies.includes(search.currency)
+    typeof search.currency === 'string' &&
+    pricingCore.currencies.includes(search.currency)
       ? search.currency
       : DEFAULT_CURRENCY,
 });

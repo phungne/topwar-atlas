@@ -1,4 +1,4 @@
-import type { TLocale } from '../../adapters/browserLocale.types';
+import type { TLocale } from '../Locale/Locale.types';
 
 export interface ILocaleClient {
   language: string;

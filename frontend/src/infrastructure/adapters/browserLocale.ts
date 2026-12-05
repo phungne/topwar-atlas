@@ -1,13 +1,14 @@
-export const locales = ['vi-VN', 'en-US'] as const;
-import type { TLocale } from './browserLocale.types';
-export type { TLocale } from './browserLocale.types';
+import { resolveLocale } from '../locales/Locale/Locale';
+import { DEFAULT_LOCALE } from '../locales/Locale/Locale.constants';
+import type { TLocale } from '../locales/Locale/Locale.types';
+
 const preferenceKey = 'topup-atlas.locale';
 
 export const initialLocale = (): TLocale => {
   try {
-    return localStorage.getItem(preferenceKey) === 'en-US' ? 'en-US' : 'vi-VN';
+    return resolveLocale(localStorage.getItem(preferenceKey) ?? '');
   } catch {
-    return 'vi-VN';
+    return DEFAULT_LOCALE;
   }
 };
 
@@ -17,5 +18,6 @@ export const saveLocale = (locale: TLocale): void => {
   } catch {
     // The locale still applies to the current visit.
   }
+
   document.documentElement.lang = locale;
 };

@@ -47,6 +47,7 @@ export function openStore(file) {
       });
     },
     hasSnapshot: slot => Boolean(db.prepare('SELECT 1 FROM snapshots WHERE slot=?').get(slot)),
+    claimCapture: slot => db.prepare('INSERT OR IGNORE INTO fx_capture_attempts(slot) VALUES (?)').run(slot).changes === 1,
     addSnapshot(slot, revision, capturedAt, data) {
       db.prepare('INSERT OR IGNORE INTO snapshots(slot,revision,captured_at,data) VALUES (?,?,?,?)')
         .run(slot, revision, capturedAt, JSON.stringify(data));

@@ -7,6 +7,7 @@ export const schema = `
       captured_at TEXT NOT NULL, data TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS snapshots_by_date ON snapshots(captured_at);
+    CREATE TABLE IF NOT EXISTS fx_capture_attempts (slot INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY, session_id TEXT NOT NULL, account TEXT NOT NULL, expires_at INTEGER NOT NULL
     );

@@ -1,31 +1,26 @@
-export type FxStatus = 'fresh' | 'stale' | 'unavailable' | 'not-required';
+export type TFxStatus = 'fresh' | 'stale' | 'unavailable' | 'not-required';
 
-export interface PriceOption {
+export interface IPriceOption {
   currency: string;
   nativeAmount: number;
-  fxStatus: FxStatus;
+  fxStatus: TFxStatus;
   vndPerUnit: number | null;
   fxLastUpdatedAt: string | null;
   fxEvidence: { selectedProvider: string | null } | null;
 }
 
-export interface PricePackage {
+export interface IPricePackage {
   packageId: string;
   packageVnd: number;
-  options: PriceOption[];
+  options: IPriceOption[];
 }
 
-export interface PriceSnapshot {
+export interface IPriceSnapshot {
   generatedAt: string;
   capturedAt: string;
-  packages: PricePackage[];
+  packages: IPricePackage[];
 }
 
-export interface PriceRow extends PriceOption {
+export interface IPriceRow extends IPriceOption {
   estimateVnd: number | null;
-}
-
-export interface CatalogPackage {
-  package: number;
-  rate: Record<string, number>;
 }

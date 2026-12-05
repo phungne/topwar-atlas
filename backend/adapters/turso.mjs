@@ -40,6 +40,7 @@ export async function openTursoStore({ url, authToken }) {
       }
     },
     hasSnapshot: async slot => Boolean(await first('SELECT 1 FROM snapshots WHERE slot=?', slot)),
+    claimCapture: async slot => (await run('INSERT OR IGNORE INTO fx_capture_attempts(slot) VALUES (?)', slot)).rowsAffected === 1,
     addSnapshot: (slot, revision, capturedAt, data) => run(
       'INSERT OR IGNORE INTO snapshots(slot,revision,captured_at,data) VALUES (?,?,?,?)', slot, revision, capturedAt, JSON.stringify(data)),
     latestSnapshot: async () => snapshot(await first('SELECT * FROM snapshots ORDER BY captured_at DESC, slot DESC LIMIT 1')),
