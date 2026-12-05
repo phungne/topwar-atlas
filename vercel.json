@@ -1,7 +1,7 @@
 {
   "framework": null,
-  "installCommand": "npm ci && npm --prefix frontend ci",
-  "buildCommand": "npm run build",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm build",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/runtime.mjs": {

@@ -11,14 +11,14 @@ Lựa chọn không có tỷ giá hợp lệ vẫn hiển thị nhưng không
 có ước tính. Ứng dụng chỉ cung cấp thông tin tham khảo, không thực hiện thanh
 toán.
 
-Yêu cầu Node.js >= 22.13 và npm.
+Yêu cầu Node.js >= 22.13 và pnpm 11.
 
 ## Chạy
 
 ```sh
-npm --prefix frontend ci
-npm run build
-npm start
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
 ```
 Mở http://127.0.0.1:3000. Trang so sánh và lịch sử mở cho khách.
 Màn hình quản lý bảng giá cần đăng nhập bằng tài khoản vận hành.
@@ -43,7 +43,7 @@ chỉnh bảng giá.
 
 ## Cấu trúc
 - `backend/`: runtime Node.js, job, SQLite và API. `server.mjs` là entry point tương thích.
-- `frontend/`: React, TypeScript và MUI. Bản build được backend phục vụ từ `frontend/dist/`.
+- `frontend/`: React, TypeScript strict, TanStack Query/Router, Tailwind, MUI wrapper, Vite, Vitest và ESLint. Bản build được backend phục vụ từ `frontend/dist/`.
 - `data/topwar.json`: catalog Top War do người vận hành cập nhật thủ công; ứng dụng không gọi API Top War.
 - `data/price_v2.json`: giá trước phí theo package, với một giá tường minh cho mỗi mã tiền tệ.
 - `data/price.json`: nguồn legacy được giữ lại để rollback code cũ; code hiện tại không đọc file này.
@@ -239,8 +239,11 @@ route API, allowlist `/gold`, bốn static asset, link điều hướng và cata
 
 ## Kiểm thử
 ```sh
-npm test
-npm run build
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
 uv run --with playwright python test/migration-browser.py
 ```
 

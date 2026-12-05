@@ -7,7 +7,6 @@ Build frontend/dist before running:
 from contextlib import contextmanager
 from pathlib import Path
 from queue import Empty, Queue
-from tempfile import TemporaryDirectory
 from threading import Thread
 import os
 import sqlite3
@@ -46,11 +45,13 @@ console.log('SMOKE_URL http://127.0.0.1:' + app.server.address().port);
 
 @contextmanager
 def migration_server():
-    with TemporaryDirectory(prefix="topup-browser-") as directory:
+    database = ROOT / "test" / ".migration-browser.sqlite"
+    database.unlink(missing_ok=True)
+    try:
         process = subprocess.Popen(
             ["node", "--input-type=module", "-e", SERVER_SCRIPT],
             cwd=ROOT,
-            env={**os.environ, "SMOKE_DATABASE": str(Path(directory) / "migration.sqlite"),
+            env={**os.environ, "SMOKE_DATABASE": str(database),
                  "SMOKE_USER": ADMIN_USER, "SMOKE_PASSWORD": ADMIN_PASSWORD},
             stdout=subprocess.PIPE,
             text=True,
@@ -71,12 +72,16 @@ def migration_server():
                 raise RuntimeError("Migration backend did not print its ready URL") from None
             if not url:
                 raise RuntimeError(f"Migration backend exited before ready: {process.poll()}")
-            yield url, Path(directory) / "migration.sqlite"
+            yield url, database
         finally:
             if process.poll() is None:
                 process.terminate()
             process.wait(timeout=10)
             process.stdout.close()
+            database.unlink(missing_ok=True)
+    except Exception:
+        database.unlink(missing_ok=True)
+        raise
 
 
 def smoke(url):
@@ -97,7 +102,7 @@ def smoke(url):
 
         with page.expect_response(lambda response: PRICE_API in response.url) as response:
             page.get_by_role("button", name="Cập nhật giá", exact=True).click()
-        assert response.value.ok
+        assert response.value.ok, (response.value.status, response.value.request.method, response.value.text())
         expect(page.get_by_role("heading", name="Xếp hạng chi phí")).to_be_visible()
         assert len(price_requests) == 1
         page.route(f"**{PRICE_API}", lambda route: route.abort())
@@ -108,8 +113,7 @@ def smoke(url):
         assert len(price_requests) == 2
 
         language = page.get_by_role("combobox", name="Ngôn ngữ")
-        language.click()
-        page.get_by_role("option", name="English", exact=True).click()
+        language.select_option("en-US")
         expect(page.get_by_role("heading", name="Cost ranking")).to_be_visible()
         assert len(price_requests) == 2, "Changing locale fetched price data again"
         page.reload()
@@ -120,7 +124,8 @@ def smoke(url):
         page.get_by_role("link", name="Price history", exact=True).click()
         expect(page.get_by_role("heading", name="Compare prices over time")).to_be_visible()
         for label, query in (("3 days", "3d"), ("1 week", "1w"), ("1 month", "1m"), ("Today", "today")):
-            with page.expect_response(lambda response: f"/api/history?range={query}" in response.url) as history:
+            with page.expect_response(lambda response: response.request.method == "GET"
+                                      and f"/api/history?range={query}" in response.url) as history:
                 page.get_by_role("button", name=label, exact=True).click()
             assert history.value.ok
             assert len(history.value.json()["snapshots"]) >= 1

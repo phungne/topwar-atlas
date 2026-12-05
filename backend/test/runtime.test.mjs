@@ -162,3 +162,15 @@ test('public visits are logged and only same-origin authenticated operators with
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('frontend locale resources are served as static JSON', async () => {
+  const app = await fixture();
+  try {
+    const response = await app.request('/locales/vi-VN/translation.json');
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^text\/json/);
+    assert.match(await response.text(), /"compare": "So sánh giá"/);
+  } finally {
+    await app.close();
+  }
+});

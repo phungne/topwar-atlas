@@ -3,10 +3,19 @@
     "version": "1.0.0",
     "private": true,
     "type": "module",
+    "packageManager": "pnpm@11.5.1",
+    "workspaces": [
+        "frontend"
+    ],
     "scripts": {
-        "build": "npm --prefix frontend run build",
+        "build": "turbo run build",
+        "format": "turbo run format",
+        "format:check": "turbo run format:check",
+        "lint": "turbo run lint",
+        "typecheck": "turbo run typecheck",
+        "test": "node --test && pnpm --filter game-topup-frontend test",
         "start": "node server.mjs",
-        "test": "node --test"
+        "dev": "turbo run dev"
     },
     "engines": {
         "node": ">=22.13"
@@ -14,5 +23,8 @@
     "dependencies": {
         "@libsql/client": "^0.18.0",
         "jose": "^6.2.19"
+    },
+    "devDependencies": {
+        "turbo": "^2.7.2"
     }
 }

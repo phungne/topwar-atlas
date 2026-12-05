@@ -11,7 +11,7 @@ const tokenPattern = /^[a-f0-9]{64}$/;
 const newToken = () => randomBytes(32).toString('hex');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const listedViews = new Set(['prices', 'history', 'admin', 'login', 'estimate', 'compare']);
-const assetTypes = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png' };
+const assetTypes = { js: 'text/javascript', css: 'text/css', json: 'text/json; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png' };
 
 function cookieValue(req, name) {
   return (req.headers.cookie ?? '').split(';').map(cookie => cookie.trim())
@@ -249,7 +249,10 @@ export async function createHttpHandler({
         }
       }
     }
-    if (method === 'GET' && /^\/assets\/[a-zA-Z0-9_.-]+\.[a-z0-9]+$/.test(route)) {
+    if (method === 'GET' && (
+      /^\/assets\/[a-zA-Z0-9_.-]+\.[a-z0-9]+$/.test(route)
+      || /^\/locales\/(?:vi-VN|en-US)\/translation\.json$/.test(route)
+    )) {
       const extension = route.split('.').pop();
       if (!Object.hasOwn(assetTypes, extension)) return false;
       try {
