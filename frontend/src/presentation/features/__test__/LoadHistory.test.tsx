@@ -8,10 +8,10 @@ import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { historyOptions } from '../../../application/usecases/LoadHistory/LoadHistory';
 import type {
-  HistoryRange,
+  THistoryRange,
   IHistoryData,
   ITopupGateway,
-} from '../../../application/Topup/Topup';
+} from '../../../domain/types/Topup/Topup.types';
 
 const deferred = <T,>() => {
   let resolve: (value: T) => void = () => undefined;
@@ -43,9 +43,9 @@ describe('history query behavior', () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result, rerender } = renderHook(
-      ({ range }: { range: HistoryRange }) =>
+      ({ range }: { range: THistoryRange }) =>
         useQuery(historyOptions(gateway, range, 'USD')),
-      { initialProps: { range: 'today' as HistoryRange }, wrapper },
+      { initialProps: { range: 'today' as THistoryRange }, wrapper },
     );
     await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
     rerender({ range: '3d' });

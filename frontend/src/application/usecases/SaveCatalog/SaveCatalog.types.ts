@@ -1,4 +1,4 @@
-import type { CatalogPackage } from '../../../domain/Pricing/Pricing';
+import type { CatalogPackage } from '../../../domain/types/Pricing/Pricing';
 
 export interface ISaveCatalogVariables {
   catalog: CatalogPackage[];

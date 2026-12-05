@@ -1,6 +1,6 @@
-import type { HistoryRange } from '../../../application/Topup/Topup';
+import type { THistoryRange } from '../../../domain/types/Topup/Topup.types';
 
 export interface IHistoryProps {
-  range: HistoryRange;
+  range: THistoryRange;
   currency: string;
 }

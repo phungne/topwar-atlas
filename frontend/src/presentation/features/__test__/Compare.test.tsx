@@ -5,7 +5,7 @@ import type { PropsWithChildren } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import type { ITopupGateway } from '../../../application/Topup/Topup';
+import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
 import { GatewayProvider } from '../../components/providers/GatewayProvider/GatewayProvider';
 import { Compare } from '../compare/Compare';
 

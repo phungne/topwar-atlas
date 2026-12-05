@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { GatewayContext } from '../../components/providers/GatewayProvider/GatewayContext';
-import type { ITopupGateway } from '../../../application/Topup/Topup';
+import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
 
 export const useGateway = (): ITopupGateway => {
   const gateway = useContext(GatewayContext);

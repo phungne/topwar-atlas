@@ -1,10 +1,13 @@
 import { queryOptions } from '@tanstack/react-query';
-import type { HistoryRange, ITopupGateway } from '../../Topup/Topup';
+import type {
+  THistoryRange,
+  ITopupGateway,
+} from '../../../domain/types/Topup/Topup.types';
 import { queryKeys } from '../QueryKeys/QueryKeys';
 
 export const historyOptions = (
   gateway: ITopupGateway,
-  range: HistoryRange,
+  range: THistoryRange,
   currency: string,
 ) =>
   queryOptions({

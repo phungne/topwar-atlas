@@ -1,11 +1,11 @@
-import type { HistoryRange } from '../../Topup/Topup';
+import type { THistoryRange } from '../../../domain/types/Topup/Topup.types';
 
 export interface IQueryKeys {
   latest: readonly ['topup', 'latest'];
   history: (
-    range: HistoryRange,
+    range: THistoryRange,
     currency: string,
-  ) => readonly ['topup', 'history', HistoryRange, string];
+  ) => readonly ['topup', 'history', THistoryRange, string];
   session: readonly ['topup', 'session'];
   catalog: readonly ['topup', 'catalog'];
 }

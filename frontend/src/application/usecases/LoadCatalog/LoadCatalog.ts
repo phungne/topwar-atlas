@@ -1,5 +1,5 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import type { ITopupGateway } from '../../Topup/Topup';
+import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
 import { expireSession } from '../ExpireSession/ExpireSession';
 import { queryKeys } from '../QueryKeys/QueryKeys';
 

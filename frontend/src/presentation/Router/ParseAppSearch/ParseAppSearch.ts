@@ -1,5 +1,5 @@
-import { ranges } from '../../../application/Topup/Topup';
-import { currencies } from '../../../domain/Pricing/Pricing';
+import { HISTORY_RANGES } from '../../../domain/constants/routing';
+import { currencies } from '../../../domain/types/Pricing/Pricing';
 import {
   APP_VIEWS,
   DEFAULT_CURRENCY,
@@ -14,7 +14,8 @@ export const parseAppSearch = (
     search.view === APP_VIEWS.HISTORY || search.view === APP_VIEWS.ADMIN
       ? search.view
       : APP_VIEWS.COMPARE,
-  range: ranges.find((range) => range === search.range) ?? DEFAULT_RANGE,
+  range:
+    HISTORY_RANGES.find((range) => range === search.range) ?? DEFAULT_RANGE,
   currency:
     typeof search.currency === 'string' && currencies.includes(search.currency)
       ? search.currency

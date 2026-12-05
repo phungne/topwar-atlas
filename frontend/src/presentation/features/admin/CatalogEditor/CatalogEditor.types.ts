@@ -1,4 +1,4 @@
-import type { IVersionedCatalog } from '../../../../application/Topup/Topup';
+import type { IVersionedCatalog } from '../../../../domain/types/Topup/Topup.types';
 
 export interface ICatalogEditorProps {
   catalog: IVersionedCatalog;

@@ -1,9 +1,12 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { ranges } from '../../../application/Topup/Topup';
+import { HISTORY_RANGES } from '../../../domain/constants/routing';
 import { historyOptions } from '../../../application/usecases/LoadHistory/LoadHistory';
-import { buildTimeline, getQuote } from '../../../domain/History/History';
-import { currencies, denominations } from '../../../domain/Pricing/Pricing';
+import { buildTimeline, getQuote } from '../../../domain/types/History/History';
+import {
+  currencies,
+  denominations,
+} from '../../../domain/types/Pricing/Pricing';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { LineChart } from '../../components/organisms/LineChart/LineChart';
@@ -71,7 +74,7 @@ export const History = ({ range, currency }: IHistoryProps) => {
       </section>
       <Panel className="space-y-4 p-4 sm:p-6">
         <div className="flex flex-wrap gap-2" aria-label={t('ranges')}>
-          {ranges.map((value) => (
+          {HISTORY_RANGES.map((value) => (
             <Button
               key={value}
               aria-pressed={value === range}

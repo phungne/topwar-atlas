@@ -1,10 +1,7 @@
-import type {
-  CatalogPackage,
-  PriceSnapshot,
-} from '../../domain/Pricing/Pricing.types';
-import type { HISTORY_RANGES } from '../../domain/constants/routing';
+import type { HISTORY_RANGES } from '../../constants/routing';
+import type { CatalogPackage, PriceSnapshot } from '../Pricing/Pricing.types';
 
-export type HistoryRange = (typeof HISTORY_RANGES)[number];
+export type THistoryRange = (typeof HISTORY_RANGES)[number];
 
 export interface IHistoryData {
   snapshots: PriceSnapshot[];
@@ -19,7 +16,7 @@ export interface IVersionedCatalog {
 export interface ITopupGateway {
   latest(signal?: AbortSignal): Promise<PriceSnapshot>;
   history(
-    range: HistoryRange,
+    range: THistoryRange,
     currency: string,
     signal: AbortSignal,
   ): Promise<IHistoryData>;

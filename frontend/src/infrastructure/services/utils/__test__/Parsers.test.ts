@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { currencies } from '../../../../domain/Pricing/Pricing';
-import { RequestError } from '../../../../domain/Request/Request';
+import { currencies } from '../../../../domain/types/Pricing/Pricing';
+import { RequestError } from '../../../../domain/types/Request/Request';
 import { parseCatalog, parseHistory, parseSnapshot } from '../Parsers/Parsers';
 
 const timestamp = '2026-12-01T00:00:00Z';

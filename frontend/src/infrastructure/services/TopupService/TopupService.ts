@@ -1,8 +1,8 @@
-import type { CatalogPackage } from '../../../domain/Pricing/Pricing';
+import type { CatalogPackage } from '../../../domain/types/Pricing/Pricing';
 import type {
-  HistoryRange,
   ITopupGateway,
-} from '../../../application/Topup/Topup';
+  THistoryRange,
+} from '../../../domain/types/Topup/Topup.types';
 import { BaseRequest } from '../BaseRequest/BaseRequest';
 import {
   parseCatalog,
@@ -24,7 +24,7 @@ export class TopupService implements ITopupGateway {
     );
   }
 
-  async history(range: HistoryRange, currency: string, signal: AbortSignal) {
+  async history(range: THistoryRange, currency: string, signal: AbortSignal) {
     const query = new URLSearchParams({ range, currency });
     return parseHistory(
       (await this.request.request(`/api/history?${query}`, { signal })).payload,
@@ -73,4 +73,4 @@ export class TopupService implements ITopupGateway {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-import { RequestError } from '../../../domain/Request/Request';
+import { RequestError } from '../../../domain/types/Request/Request';

@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import type { HistoryRange } from '../../../application/Topup/Topup';
+import type { THistoryRange } from '../../../domain/types/Topup/Topup.types';
 import type { TLocale } from '../../../infrastructure/adapters/browserLocale';
 import { saveLocale } from '../../../infrastructure/adapters/browserLocale';
 import { HISTORY_RANGES } from '../../../domain/constants/routing';
 import type { TRangeLabelKey } from './UseLocale.types';
 
-const rangeKeys: Record<HistoryRange, TRangeLabelKey> = {
+const rangeKeys: Record<THistoryRange, TRangeLabelKey> = {
   [HISTORY_RANGES[0]]: 'today',
   '3d': 'threeDays',
   '1w': 'week',
@@ -43,6 +43,6 @@ export const useLocale = () => {
       minute: '2-digit',
       timeZone: 'Asia/Ho_Chi_Minh',
     }),
-    rangeLabel: (range: HistoryRange) => t(rangeKeys[range]),
+    rangeLabel: (range: THistoryRange) => t(rangeKeys[range]),
   };
 };

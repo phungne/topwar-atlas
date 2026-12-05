@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { RequestError } from '../../../domain/Request/Request';
+import { RequestError } from '../../../domain/types/Request/Request';
 import { queryKeys } from '../QueryKeys/QueryKeys';
 
 export const expireSession = (

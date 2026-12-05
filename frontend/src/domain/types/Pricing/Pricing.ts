@@ -3,7 +3,7 @@ import {
   currencies,
   isValidVisaPercent,
   selectPaymentPackage,
-} from '../../../../public/engine.mjs';
+} from '../../../../../public/engine.mjs';
 
 import type { PriceRow, PriceSnapshot } from './Pricing.types';
 export type {

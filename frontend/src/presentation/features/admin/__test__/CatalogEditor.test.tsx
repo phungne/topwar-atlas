@@ -8,9 +8,9 @@ import { initReactI18next } from 'react-i18next';
 import type {
   ITopupGateway,
   IVersionedCatalog,
-} from '../../../../application/Topup/Topup';
-import { currencies } from '../../../../domain/Pricing/Pricing';
-import { RequestError } from '../../../../domain/Request/Request';
+} from '../../../../domain/types/Topup/Topup.types';
+import { currencies } from '../../../../domain/types/Pricing/Pricing';
+import { RequestError } from '../../../../domain/types/Request/Request';
 import { GatewayProvider } from '../../../components/providers/GatewayProvider/GatewayProvider';
 import { CatalogEditor } from '../CatalogEditor/CatalogEditor';
 

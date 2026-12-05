@@ -5,8 +5,8 @@ import {
   validateDraft,
   validRate,
   type DraftRate,
-} from '../../../../domain/Catalog/Catalog';
-import { RequestError } from '../../../../domain/Request/Request';
+} from '../../../../domain/types/Catalog/Catalog';
+import { RequestError } from '../../../../domain/types/Request/Request';
 import { Alert } from '../../../components/atoms/Alert/Alert';
 import { Button } from '../../../components/atoms/Button/Button';
 import { VirtualTable } from '../../../components/organisms/VirtualTable/VirtualTable';

@@ -6,7 +6,7 @@ import {
 import { act, renderHook } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { ITopupGateway } from '../../../application/Topup/Topup';
+import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
 import { queryKeys } from '../../../application/usecases/QueryKeys/QueryKeys';
 import { latestPricesOptions } from '../../../application/usecases/RefreshPrices/RefreshPrices';
 

@@ -7,7 +7,7 @@ import {
   isValidVisaPercent,
   rankOptions,
   validTicketPrice,
-} from '../../../domain/Pricing/Pricing';
+} from '../../../domain/types/Pricing/Pricing';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { Panel } from '../../components/molecules/Panel/Panel';

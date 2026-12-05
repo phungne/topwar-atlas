@@ -1,5 +1,5 @@
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
-import { RequestError } from '../../../domain/Request/Request';
+import { RequestError } from '../../../domain/types/Request/Request';
 import type { IRequestResult } from './BaseRequest.types';
 export type { IRequestResult } from './BaseRequest.types';
 

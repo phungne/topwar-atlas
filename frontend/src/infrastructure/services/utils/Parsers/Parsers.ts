@@ -1,14 +1,14 @@
 import type {
   IHistoryData,
   IVersionedCatalog,
-} from '../../../../application/Topup/Topup';
+} from '../../../../domain/types/Topup/Topup.types';
 import type {
   CatalogPackage,
   PriceOption,
   PricePackage,
   PriceSnapshot,
-} from '../../../../domain/Pricing/Pricing';
-import { RequestError } from '../../../../domain/Request/Request';
+} from '../../../../domain/types/Pricing/Pricing';
+import { RequestError } from '../../../../domain/types/Request/Request';
 import { normalizePaymentEstimateResponse } from '../../../../../../public/engine.mjs';
 
 const invalid = (): never => {

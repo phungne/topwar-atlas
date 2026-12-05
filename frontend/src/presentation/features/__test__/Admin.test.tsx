@@ -5,10 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import type { ITopupGateway } from '../../../application/Topup/Topup';
+import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
 import { queryKeys } from '../../../application/usecases/QueryKeys/QueryKeys';
-import { RequestError } from '../../../domain/Request/Request';
-import { currencies } from '../../../domain/Pricing/Pricing';
+import { RequestError } from '../../../domain/types/Request/Request';
+import { currencies } from '../../../domain/types/Pricing/Pricing';
 import { GatewayProvider } from '../../components/providers/GatewayProvider/GatewayProvider';
 import { Admin } from '../admin/Admin';
 

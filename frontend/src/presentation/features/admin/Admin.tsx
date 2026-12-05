@@ -4,7 +4,7 @@ import { catalogOptions } from '../../../application/usecases/LoadCatalog/LoadCa
 import { loginMutationOptions } from '../../../application/usecases/LogIn/LogIn';
 import { logoutMutationOptions } from '../../../application/usecases/LogOut/LogOut';
 import { sessionOptions } from '../../../application/usecases/CheckSession/CheckSession';
-import { RequestError } from '../../../domain/Request/Request';
+import { RequestError } from '../../../domain/types/Request/Request';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { Panel } from '../../components/molecules/Panel/Panel';
