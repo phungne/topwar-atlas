@@ -21,7 +21,7 @@ jobs:
             echo "::error::ATLAS_PRODUCTION_URL must be an HTTPS origin"
             exit 1
           fi
-          curl -fsS --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
+          curl --fail --silent --show-error --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
           audience=$(jq -rn --arg value "$origin" '$value|@uri')
           if [[ -z "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" ]]; then
             echo "::error::ACTIONS_ID_TOKEN_REQUEST_TOKEN is not set"
@@ -34,12 +34,5 @@ jobs:
             exit 1
           }
           echo "::add-mask::$token"
-          
-          # Call capture endpoint and show response with diagnostics
-          echo "DEBUG: Calling /api/jobs/capture endpoint..."
-          curl -v --max-time 70 --request POST \
-            --header "Authorization: Bearer $token" \
-            "$origin/api/jobs/capture" 2>&1 | tee /tmp/capture-response.txt
-          
-          echo ""
-          echo "DEBUG: Full response saved above"
+          curl --fail --silent --show-error --max-time 70 --request POST \
+            --header "Authorization: Bearer $token" "$origin/api/jobs/capture"
