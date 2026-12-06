@@ -21,7 +21,7 @@ jobs:
             echo "::error::ATLAS_PRODUCTION_URL must be an HTTPS origin"
             exit 1
           fi
-          curl --fail --silent --show-error --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
+          curl -fsS --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
           audience=$(jq -rn --arg value "$origin" '$value|@uri')
           if [[ -z "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" ]]; then
             echo "::error::ACTIONS_ID_TOKEN_REQUEST_TOKEN is not set"
