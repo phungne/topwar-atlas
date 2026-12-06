@@ -31,17 +31,19 @@ async function canCapture(req) {
   const token = /^Bearer (\S{1,8192})$/.exec(req.headers.authorization ?? '')?.[1];
   if (!token) return false;
   if (!captureTrust) {
-    const { issuer, claims, jwksUrl } = readCaptureTrust(process.env);
-    captureTrust = { issuer, claims, keys: createRemoteJWKSet(jwksUrl) };
+    const result = readCaptureTrust(process.env);
+    captureTrust = { issuer: result.issuer, claims: result.claims, allowedEvents: result.allowedEvents, keys: createRemoteJWKSet(result.jwksUrl) };
   }
-  const { issuer, claims, keys } = captureTrust;
+  const { issuer, claims, allowedEvents, keys } = captureTrust;
   const audience = readProductionOrigin(process.env);
   try {
     const { payload } = await jwtVerify(token, keys, {
       algorithms: ['RS256'], issuer, audience,
       requiredClaims: ['exp', 'iat'], maxTokenAge: '6m',
     });
-    return Object.entries(claims).every(([name, value]) => payload[name] === value);
+    // Check exact claims and allow any of the configured event names
+    return Object.entries(claims).every(([name, value]) => payload[name] === value) &&
+           allowedEvents.includes(payload.event_name);
   } catch {
     return false;
   }

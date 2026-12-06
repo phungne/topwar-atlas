@@ -40,16 +40,23 @@ export function readProductionOrigin(env) {
 export function readCaptureTrust(env) {
   const issuer = env.GAME_TOPUP_OIDC_ISSUER;
   const issuerUrl = URL.parse(issuer ?? '');
-  const claims = {
+  // Parse event_name as comma-separated list to support both 'schedule' and 'workflow_dispatch'
+  const allowedEvents = (env.GAME_TOPUP_OIDC_EVENT || '').split(',').map(e => e.trim()).filter(Boolean);
+  
+  // Required configuration values
+  const requiredValues = {
     repository_id: env.GAME_TOPUP_OIDC_REPOSITORY_ID,
     repository: env.GAME_TOPUP_OIDC_REPOSITORY,
     ref: env.GAME_TOPUP_OIDC_REF,
     workflow_ref: env.GAME_TOPUP_OIDC_WORKFLOW_REF,
-    event_name: env.GAME_TOPUP_OIDC_EVENT,
   };
+  
+  // Validate all required fields
   if (issuerUrl?.protocol !== 'https:' || issuer !== issuerUrl.origin ||
-      Object.values(claims).some(value => !value?.trim() || value !== value.trim())) {
+      Object.values(requiredValues).some(value => !value?.trim() || value !== value.trim()) ||
+      !allowedEvents.length) {
     throw configurationError(RUNTIME_ERROR.OIDC_CONFIGURATION_REQUIRED);
   }
-  return { issuer, claims, jwksUrl: new URL('/.well-known/jwks', issuerUrl) };
+  
+  return { issuer, claims: requiredValues, allowedEvents, jwksUrl: new URL('/.well-known/jwks', issuerUrl) };
 }
