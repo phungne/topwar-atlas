@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   id-token: write
+  contents: read
 jobs:
   capture:
     runs-on: ubuntu-latest
@@ -20,18 +21,8 @@ jobs:
             echo "::error::ATLAS_PRODUCTION_URL must be an HTTPS origin"
             exit 1
           fi
-          echo "Testing connectivity to $origin..."
-          curl -v "$origin" 2>&1 | head -40
-          echo "---"
-          curl -v --fail --show-error --retry 2 --retry-delay 2 --max-time 10 "$origin/api/session" 2>&1 | tail -40
-          echo "---"
+          curl --fail --silent --show-error --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
           audience=$(jq -rn --arg value "$origin" '$value|@uri')
-          echo "Requesting OIDC token for audience: $audience"
-          echo "ACTIONS_ID_TOKEN_REQUEST_URL: $ACTIONS_ID_TOKEN_REQUEST_URL"
-          curl -v --show-error --max-time 10 \
-            --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" 2>&1 | head -60
-          echo "---"
           token=$(curl --fail --silent --show-error --max-time 10 \
             --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" | jq -er .value)
