@@ -1,6 +1,7 @@
+import { readFxEndpoints } from '../runtime-config.mjs';
 import http from 'node:http';
 import {open,readFile,stat} from 'node:fs/promises';
-import {currencies,normalizeRates,aggregateFxProviderValues,normalizeTopWarOffers,rankTopWarOffers,isValidIsoDate} from '../../public/engine.mjs';
+import {BASE_CURRENCY,INVALID_PRICE_FILE,currencies,normalizeRates,aggregateFxProviderValues,normalizeTopWarOffers,rankTopWarOffers,isValidIsoDate,isDailyFxSnapshotStale} from '../../public/engine.mjs';
 import {validatePrices, estimatePackages} from '../domain/prices.mjs';
 const files={
  '/':'index.html','/app.mjs':'app.mjs','/engine.mjs':'engine.mjs','/style.css':'style.css',
@@ -10,7 +11,7 @@ const MAX_TOPWAR_BYTES=1024*1024;
 const MAX_PRICE_BYTES=1024*1024;
 const MAX_GOLD_BYTES=1024*1024;
 const GOLD_OBSERVED_AT='2026-12-02T11:54:00.000Z';
-const goldCurrencies=['USD','EUR','GBP','JPY','KRW','HKD','TWD','AED','AUD','BRL','CAD','CHF','CLP','CZK','DKK','EGP','HUF','IDR','ILS','INR','JOD','KZT','MXN','MYR','NGN','NOK','NZD','PHP','PKR','PLN','QAR','RON','RUB','SAR','SEK','SGD','THB','TRY','UAH','VND','ZAR'];
+const goldCurrencies=['USD','EUR','GBP','JPY','KRW','HKD','TWD','AED','AUD','BRL','CAD','CHF','CLP','CZK','DKK','EGP','HUF','IDR','ILS','INR','JOD','KZT','MXN','MYR','NGN','NOK','NZD','PHP','PKR','PLN','QAR','RON','RUB','SAR','SEK','SGD','THB','TRY','UAH',BASE_CURRENCY,'ZAR'];
 const defaultTopWarDataPath=new URL('../../data/topwar.json',import.meta.url);
 const defaultPriceDataDirectory=new URL('../../data/',import.meta.url);
 const defaultGoldDataPath=new URL('../../data/gold-prices.json',import.meta.url);
@@ -55,7 +56,12 @@ function validateTopWarDocument(value){
  return value;
 }
 export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaultTopWarDataPath,
- priceDataDirectory=defaultPriceDataDirectory,goldDataPath=defaultGoldDataPath, readPriceDocument, readFxSnapshot, handleRequest, onEstimator}={}){
+ priceDataDirectory=defaultPriceDataDirectory,goldDataPath=defaultGoldDataPath, readPriceDocument, readFxSnapshot, handleRequest, onEstimator,fxEndpoints=readFxEndpoints(process.env)}={}){
+ function frankfurterUrl(base, quotes){
+  const url=new URL(fxEndpoints.frankfurter);
+  url.search=new URLSearchParams({base,quotes}).toString().replaceAll('%2C', ',');
+  return url.href;
+ }
  const cache=new Map(),pending=new Map();
  const topWarCache={observation:null,pending:null,fingerprint:null,failure:null};
  const fxCache={observation:null,pending:null};
@@ -68,14 +74,14 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
    if(readPriceDocument)return validatePrices(await readPriceDocument(),currencies);
    handle=await open(new URL('price_v2.json',priceDataDirectory),'r');
    const before=await handle.stat();
-   if(!before.isFile()||before.size>MAX_PRICE_BYTES)throw Error('INVALID_PRICE_FILE');
+   if(!before.isFile()||before.size>MAX_PRICE_BYTES)throw Error(INVALID_PRICE_FILE);
    const content=Buffer.alloc(before.size+1);
    const {bytesRead}=await handle.read(content,0,content.length,0);
    const after=await handle.stat();
    if(bytesRead!==before.size||bytesRead>MAX_PRICE_BYTES||
-    fileFingerprint(before)!==fileFingerprint(after))throw Error('INVALID_PRICE_FILE');
+    fileFingerprint(before)!==fileFingerprint(after))throw Error(INVALID_PRICE_FILE);
    let parsed;
-   try{parsed=JSON.parse(content.subarray(0,bytesRead).toString('utf8'));}catch{throw Error('INVALID_PRICE_FILE');}
+   try{parsed=JSON.parse(content.subarray(0,bytesRead).toString('utf8'));}catch{throw Error(INVALID_PRICE_FILE);}
    return validatePrices(parsed,currencies);
   }catch{
    throw Error('PRICE_DATA_UNAVAILABLE');
@@ -121,6 +127,7 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
   }finally{if(handle)await handle.close();}
  }
  async function fetchJson(url){
+  if (!url) throw Error('FX_PROVIDER_NOT_CONFIGURED');
   const response=await fetcher(url,{method:'GET',signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('UPSTREAM_UNAVAILABLE');
   return response.json();
@@ -181,15 +188,15 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
    const base=String(payload.base||'');
    for(const [currency,value] of Object.entries(payload.rates)){
     if(!currencies.includes(currency)||!Number.isFinite(Number(value))||Number(value)<=0)continue;
-    const r=base&&base.toUpperCase()!=='VND'?Number(value):1/Number(value);
-    if(base&&base.toUpperCase()!=='VND'){
+    const r=base&&base.toUpperCase()!==BASE_CURRENCY?Number(value):1/Number(value);
+    if(base&&base.toUpperCase()!==BASE_CURRENCY){
      const vnd=Number(payload.rates.VND??payload.rates.vnd);
-     if(vnd&&currency.toUpperCase()!== 'VND')values[currency]={provider,rate:vnd/Number(value),stale:false};
+     if(vnd&&currency.toUpperCase()!== BASE_CURRENCY)values[currency]={provider,rate:vnd/Number(value),stale:false};
     }else values[currency]={provider,rate:r,stale:false};
    }
   }
   if(Array.isArray(payload)){
-   for(const r of payload){if(r.base&&r.quote&&currencies.includes(r.quote)&&Number.isFinite(Number(r.rate))&&Number(r.rate)>0)values[r.quote]={provider,rate:r.base==='VND'?1/Number(r.rate):Number(r.rate),stale:false};}
+   for(const r of payload){if(r.base&&r.quote&&currencies.includes(r.quote)&&Number.isFinite(Number(r.rate))&&Number(r.rate)>0)values[r.quote]={provider,rate:r.base===BASE_CURRENCY?1/Number(r.rate):Number(r.rate),stale:false};}
   }
   return values;
  }
@@ -235,7 +242,7 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     return dimension?.values[Number(positions[dimension.keyPosition])]?.id;
    };
    const currency=dimensionValue('CURRENCY');
-   if((currency!=='VND'&&!currencies.includes(currency))||dimensionValue('CURRENCY_DENOM')!=='EUR'||
+   if((currency!==BASE_CURRENCY&&!currencies.includes(currency))||dimensionValue('CURRENCY_DENOM')!=='EUR'||
       dimensionValue('FREQ')!=='D'||dimensionValue('EXR_TYPE')!=='SP00'||dimensionValue('EXR_SUFFIX')!=='A')continue;
    const observations=record.observations;
    if(!observations||typeof observations!=='object'||Array.isArray(observations))continue;
@@ -251,11 +258,11 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     dated.set(date,rate);
    }
   }
-  const vnd=observationsByCurrency.get('VND');
+  const vnd=observationsByCurrency.get(BASE_CURRENCY);
   if(!vnd)return {};
   const values={};
   for(const [currency,dated] of observationsByCurrency){
-   if(currency==='VND')continue;
+   if(currency===BASE_CURRENCY)continue;
    const commonDates=[...dated.keys()].filter(date=>vnd.has(date)).sort();
    const date=commonDates.at(-1);
    if(!date)continue;
@@ -325,15 +332,15 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
   const task=(async()=>{
    const attemptedAt=isoNow();
    const frankCurrencies=requestedCurrencies.filter(currency=>currency!=='EUR');
-   const frankQuotes=[...new Set([...frankCurrencies,'VND'])].join(',');
+   const frankQuotes=[...new Set([...frankCurrencies,BASE_CURRENCY])].join(',');
    let frankResult,frankCompletedAt;
    try{
-    const payload=await fetchJson(`https://api.frankfurter.dev/v2/rates?base=EUR&quotes=${frankQuotes}`);
+    const payload=await fetchJson(frankfurterUrl('EUR',frankQuotes));
     frankCompletedAt=isoNow();
-    frankResult=frankfurterRatesByCurrency(payload,frankCurrencies.concat('VND'));
+    frankResult=frankfurterRatesByCurrency(payload,frankCurrencies.concat(BASE_CURRENCY));
    }catch{
     frankCompletedAt=isoNow();
-    frankResult=new Map(frankCurrencies.concat('VND').map(currency=>[currency,{status:'error'}]));
+    frankResult=new Map(frankCurrencies.concat(BASE_CURRENCY).map(currency=>[currency,{status:'error'}]));
    }
    const attemptDetails=new Map();
    const fallbackCurrencies=[];
@@ -341,12 +348,12 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     let frankStatus,frankRate=null;
     if(currency==='EUR'){
      // EUR is the identity quote, so its VND value is the batch's EUR→VND rate.
-     const vnd=frankResult.get('VND')??{status:'missing'};
+     const vnd=frankResult.get(BASE_CURRENCY)??{status:'missing'};
      frankStatus=vnd.status;
      if(frankStatus==='usable')frankRate=vnd.rate;
     }else{
      const target=frankResult.get(currency)??{status:'missing'};
-     const vnd=frankResult.get('VND')??{status:'missing'};
+     const vnd=frankResult.get(BASE_CURRENCY)??{status:'missing'};
      if(target.status==='error'||vnd.status==='error')frankStatus='error';
      else if(target.status==='invalid'||vnd.status==='invalid')frankStatus='invalid';
      else if(target.status==='missing'||vnd.status==='missing')frankStatus='missing';
@@ -364,7 +371,7 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
    if(fallbackCurrencies.length){
     openAttemptedAt=isoNow();
     try{
-     const payload=await fetchJson('https://open.er-api.com/v6/latest/EUR');
+     const payload=await fetchJson(fxEndpoints.openExchangeRate);
      openCompletedAt=isoNow();
      openResult=openErRatesByCurrency(payload,fallbackCurrencies);
     }catch{
@@ -426,12 +433,12 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
   if(fxCache.pending)return fxCache.pending;
   const task=(async()=>{
    try{
-    const symbols=currencies.filter(c=>c!== 'VND').join(',');
-    const frankUrl=`https://api.frankfurter.dev/v2/rates?base=EUR&quotes=${symbols}`;
-    const ecbUrl='https://data-api.ecb.europa.eu/service/data/EXR/D.USD+VND.EUR.SP00.A?format=jsondata&lastNObservations=5';
+    const symbols=currencies.filter(c=>c!== BASE_CURRENCY).join(',');
+    const frankUrl=fxEndpoints.frankfurter && frankfurterUrl('EUR',symbols);
+    const ecbUrl=fxEndpoints.ecb;
     const [frankResponse,ecbResponse]=await Promise.allSettled([fetchJson(frankUrl),fetchJson(ecbUrl)]);
     const providerValues={};
-    for(const currency of currencies.filter(c=>c!=='VND'))providerValues[currency]=[];
+    for(const currency of currencies.filter(c=>c!==BASE_CURRENCY))providerValues[currency]=[];
     if(frankResponse.status==='fulfilled'){
      for(const [currency,v] of Object.entries(parseFrankfurter(frankResponse.value)))providerValues[currency]?.push(v);
     }
@@ -440,21 +447,21 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     }
     const aggregate=aggregateFxProviderValues(providerValues);
     if(!Object.keys(aggregate).length)throw Error('FX_NO_VALID_RATES');
-    const value={status:'fresh',observedAt:isoNow(),observedMs:clock(),sources:['Frankfurter','ECB'],base:'VND',rates:aggregate};
+    const value={status:'fresh',observedAt:isoNow(),observedMs:clock(),sources:['Frankfurter','ECB'],base:BASE_CURRENCY,rates:aggregate};
     fxCache.observation=value;safeLog('fx_refresh',{status:'fresh',cache:'fresh',sources:2});return value;
    }catch(e){
     safeLog('fx_refresh',{status:old?'stale':'unavailable',code:'FX_SOURCE_UNAVAILABLE'});
     if(old&&clock()-old.observedMs<300000)return {...old,status:'stale'};
     if(old)return {...old,status:'stale'};
-    return {status:'unavailable',observedAt:null,observedMs:clock(),sources:[],base:'VND',rates:{},reason:'FX_SOURCE_UNAVAILABLE'};
+    return {status:'unavailable',observedAt:null,observedMs:clock(),sources:[],base:BASE_CURRENCY,rates:{},reason:'FX_SOURCE_UNAVAILABLE'};
    }finally{fxCache.pending=null;}
   })();fxCache.pending=task;return task;
  }
  async function rates(base){const old=cache.get(base);if(old&&clock()-old.fetchedAt<60000)return {...old,status:'cached'};if(pending.has(base))return pending.get(base);
- const task=(async()=>{try{const response=await fetcher(`https://api.frankfurter.dev/v2/rates?base=${base}&quotes=${currencies.filter(c=>c!==base).join(',')}`,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Upstream '+response.status);const value={base,rates:normalizeRates(await response.json(),base),source:'Frankfurter v2',fetchedAt:clock(),status:'fresh'};cache.set(base,value);return value;}catch(e){if(old)return {...old,status:'stale',warning:'Không thể cập nhật nguồn tỷ giá'};return {base,rates:{[base]:{rate:1,date:null}},status:'unavailable',warning:'Không kết nối được nguồn tỷ giá. Không tự thay bằng dữ liệu giả.'};}finally{pending.delete(base);}})();pending.set(base,task);return task;}
+ const task=(async()=>{try{const response=await fetcher(frankfurterUrl(base,currencies.filter(c=>c!==base).join(',')),{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Upstream '+response.status);const value={base,rates:normalizeRates(await response.json(),base),source:'Frankfurter v2',fetchedAt:clock(),status:'fresh'};cache.set(base,value);return value;}catch(e){if(old)return {...old,status:'stale',warning:'Không thể cập nhật nguồn tỷ giá'};return {base,rates:{[base]:{rate:1,date:null}},status:'unavailable',warning:'Không kết nối được nguồn tỷ giá. Không tự thay bằng dữ liệu giả.'};}finally{pending.delete(base);}})();pending.set(base,task);return task;}
  async function createEstimate(document){
   const prices=document===undefined?await loadPaymentPriceData():validatePrices(document,currencies);
-  const fx=await refreshPaymentFx(currencies.filter(currency=>currency!=='VND'));
+  const fx=await refreshPaymentFx(currencies.filter(currency=>currency!==BASE_CURRENCY));
   return {schemaVersion:2,generatedAt:isoNow(),packages:estimatePackages(prices,fx)};
  }
  async function savedFx(){
@@ -483,10 +490,10 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     try{pricePackages=await loadPaymentPriceData();}catch{
      return send(503,{error:{code:'PRICE_DATA_UNAVAILABLE',message:'Package price data is unavailable.'}});
     }
-    const fullForeignCurrencies=currencies.filter(currency=>currency!=='VND');
+    const fullForeignCurrencies=currencies.filter(currency=>currency!==BASE_CURRENCY);
     const fxSnapshot=readFxSnapshot?(await savedFx()).options:await refreshPaymentFx(fullForeignCurrencies);
     const fx=Object.fromEntries(goldCurrencies.map(currency=>{
-     if(currency==='VND')return [currency,{fxStatus:'not-required',vndPerUnit:1,
+     if(currency===BASE_CURRENCY)return [currency,{fxStatus:'not-required',vndPerUnit:1,
       fxLastUpdatedAt:null,fxEvidence:null}];
      const rate=fxSnapshot.get(currency);
      return [currency,{fxStatus:rate?.fxStatus??'unavailable',vndPerUnit:rate?.vndPerUnit??null,
@@ -512,11 +519,11 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     return send(200,estimate);
    }
    if(url.pathname==='/api/rates'){
-    const base=url.searchParams.get('base')??'VND';
+    const base=url.searchParams.get('base')??BASE_CURRENCY;
     if(!currencies.includes(base))return send(400,{error:{code:'UNSUPPORTED_CURRENCY',message:'Unsupported currency'}});
     if(readFxSnapshot){
      const {capturedAt,options}=await savedFx();
-     const baseRate=base==='VND'?1:options.get(base)?.vndPerUnit;
+     const baseRate=base===BASE_CURRENCY?1:options.get(base)?.vndPerUnit;
      const values={[base]:{rate:1,date:null}};
      if(baseRate)for(const [currency,option] of options){
       if(currency!==base&&option.vndPerUnit)values[currency]={rate:option.vndPerUnit/baseRate,date:option.fxLastUpdatedAt?.slice(0,10)??null};
@@ -536,10 +543,12 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
     let fx;
     if(readFxSnapshot){
      const {capturedAt,options}=await savedFx();
-     const savedRates=Object.fromEntries([...options].filter(([,option])=>option.vndPerUnit).map(([currency,option])=>[
-      currency,{rate:option.vndPerUnit,sources:[option.fxEvidence?.selectedProvider].filter(Boolean),estimated:currency!=='VND'},
+     const savedRates=Object.fromEntries([...options].filter(([,option])=>option.vndPerUnit &&
+      (option.fxStatus==='fresh'||option.fxStatus==='not-required')).map(([currency,option])=>[
+      currency,{rate:option.vndPerUnit,sources:[option.fxEvidence?.selectedProvider].filter(Boolean),estimated:currency!==BASE_CURRENCY},
      ]));
-     fx={status:capturedAt?'cached':'unavailable',observedAt:capturedAt,sources:['daily-snapshot'],rates:savedRates};
+     const status=!capturedAt?'unavailable':isDailyFxSnapshotStale(capturedAt,clock())?'stale':'cached';
+     fx={status,observedAt:capturedAt,sources:['daily-snapshot'],rates:savedRates};
     }else fx=await refreshFx();
     const normalized=normalizeTopWarOffers(topWar.exchangePayload||{});
     const ranked=rankTopWarOffers(normalized,{
@@ -555,7 +564,7 @@ export function createServer({fetcher=fetch,clock=Date.now,topWarDataPath=defaul
      date,timezone:'Asia/Ho_Chi_Minh',
      topWar:{status:topWar.status,source:topWar.source,fallback:topWar.fallback,reason:topWar.reason,
       observedAt:topWar.observedAt,loadedAt:topWar.loadedAt,checkedAt:topWar.checkedAt,exchangeCount:topWar.exchangeCount},
-     fx:{status:fx.status,observedAt:fx.observedAt,sources:fx.sources,base:'VND'},
+     fx:{status:fx.status,observedAt:fx.observedAt,sources:fx.sources,base:BASE_CURRENCY},
      offers:ranked.offers,
      tied:ranked.tied,
      tasks:topWar.tasks,

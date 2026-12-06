@@ -1,9 +1,9 @@
 import { createClient } from '@libsql/client';
 import { schema } from './schema.mjs';
+import { LATEST_SNAPSHOT, SNAPSHOT_HISTORY, parseSnapshot } from './snapshots.mjs';
 
 const stmt = (sql, ...args) => ({ sql, args });
 const price = row => row && { revision: row.revision, document: JSON.parse(row.document) };
-const snapshot = row => row && { capturedAt: row.captured_at, priceRevision: row.revision, data: JSON.parse(row.data) };
 const current = 'SELECT revision, document FROM price_versions ORDER BY revision DESC LIMIT 1';
 const event = 'INSERT INTO access_events(at,session_id,event,account,entry,source,network,previous_revision,revision) VALUES (?,?,?,?,?,?,?,?,?)';
 
@@ -43,19 +43,21 @@ export async function openTursoStore({ url, authToken }) {
     claimCapture: async slot => (await run('INSERT OR IGNORE INTO fx_capture_attempts(slot) VALUES (?)', slot)).rowsAffected === 1,
     addSnapshot: (slot, revision, capturedAt, data) => run(
       'INSERT OR IGNORE INTO snapshots(slot,revision,captured_at,data) VALUES (?,?,?,?)', slot, revision, capturedAt, JSON.stringify(data)),
-    latestSnapshot: async () => snapshot(await first('SELECT * FROM snapshots ORDER BY captured_at DESC, slot DESC LIMIT 1')),
+    latestSnapshot: async () => parseSnapshot(await first(LATEST_SNAPSHOT)),
     async history(start, end, sampleMs) {
-      const result = await run(`WITH points AS (
-        SELECT slot, ROW_NUMBER() OVER (PARTITION BY CAST(slot / ? AS INTEGER)
-          ORDER BY captured_at DESC, slot DESC) AS recency
-        FROM snapshots WHERE captured_at BETWEEN ? AND ?
-      ) SELECT snapshots.* FROM snapshots JOIN points USING (slot) WHERE points.recency=1
-        ORDER BY captured_at, slot`, sampleMs, start, end);
-      return result.rows.map(snapshot);
+      const result = await run(SNAPSHOT_HISTORY, sampleMs, start, end);
+      return result.rows.map(parseSnapshot);
     },
-    createSession: (...args) => run('INSERT INTO sessions VALUES (?,?,?,?)', ...args),
+    changeSession({ previousHash, next, audit }) {
+      const statements = [];
+      if (previousHash) statements.push(stmt('DELETE FROM sessions WHERE token_hash=?', previousHash));
+      if (next) statements.push(stmt('INSERT INTO sessions VALUES (?,?,?,?)',
+        next.hash, next.id, next.account, next.expiresAt));
+      statements.push(stmt(event, audit.at, audit.sessionId, audit.event, audit.account, audit.entry,
+        audit.source, audit.network, null, null));
+      return db.batch(statements, 'write');
+    },
     session: (hash, now) => first('SELECT session_id AS id, account FROM sessions WHERE token_hash=? AND expires_at>?', hash, now),
-    revokeSession: hash => run('DELETE FROM sessions WHERE token_hash=?', hash),
     logAccess: ({ at, sessionId, event: name, account = null, entry = null, source = null, network = null }) =>
       run(event, at, sessionId, name, account, entry, source, network, null, null),
     async loginAttempt(network, now, expiresAt) {

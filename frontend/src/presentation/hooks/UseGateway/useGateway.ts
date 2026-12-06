@@ -5,7 +5,10 @@ import { GatewayContext } from '../../components/providers/GatewayProvider/Gatew
 
 export const useGateway = (): ITopupGateway => {
   const gateway = useContext(GatewayContext);
-  if (!gateway) throw new Error('Topup gateway is not configured');
+
+  if (!gateway) {
+    throw new Error('Topup gateway is not configured');
+  }
 
   return gateway;
 };

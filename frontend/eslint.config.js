@@ -12,6 +12,37 @@ import tseslint from 'typescript-eslint';
 
 const local = {
   rules: {
+    'named-render-callbacks': {
+      create: (context) => ({
+        'JSXAttribute[name.name=/^render[A-Z]/] > JSXExpressionContainer > :matches(ArrowFunctionExpression, FunctionExpression)':
+          (node) =>
+            context.report({
+              node,
+              message: 'Pass a named function to render props.',
+            }),
+      }),
+    },
+    'imports-first': {
+      create: (context) => ({
+        'Program > :not(ImportDeclaration):not(ExpressionStatement[directive]) ~ ImportDeclaration':
+          (node) =>
+            context.report({
+              node,
+              message:
+                'Place imports before module declarations and statements.',
+            }),
+      }),
+    },
+    'query-usecase-boundary': {
+      create: (context) => ({
+        ':matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=/^@tanstack\\/react-query($|\\/)/]':
+          (node) =>
+            context.report({
+              node,
+              message: 'Import React Query only from application/usecases.',
+            }),
+      }),
+    },
     'component-filename-export': {
       meta: {
         type: 'problem',
@@ -416,6 +447,9 @@ export default tseslint.config(
     settings: { react: { version: 'detect' } },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      'local/imports-first': 'error',
+      'local/named-render-callbacks': 'error',
+      curly: ['error', 'all'],
       '@typescript-eslint/ban-ts-comment': [
         'error',
         {
@@ -507,6 +541,11 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/application/usecases/**'],
+    rules: { 'local/query-usecase-boundary': 'error' },
+  },
+  {
     files: ['src/**/*.tsx'],
     rules: {
       'local/component-filename-export': 'error',
@@ -518,7 +557,29 @@ export default tseslint.config(
     rules: { 'check-file/filename-naming-convention': 'off' },
   },
   {
+    files: [
+      'src/presentation/features/admin/**/*.tsx',
+      'src/presentation/utils/RequestError/*.ts',
+    ],
+    ignores: ['**/__test__/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'BinaryExpression[operator=/^(===|!==)$/] > Literal[value=401]',
+          message:
+            'Use HTTP_STATUS.UNAUTHORIZED for the HTTP status comparison.',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/application/usecases/**/*.{ts,tsx}'],
+    ignores: [
+      'src/application/usecases/queryRuntime.ts',
+      'src/application/usecases/*UseCase/*UseCase.hooks.ts',
+    ],
     rules: {
       'local/usecase-module-layout': 'error',
       'local/usecase-params-suffix': 'error',

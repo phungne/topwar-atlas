@@ -1,5 +1,60 @@
-export const currencies=['HRK','CHF','MXN','QAR','KZT','SAR','CLP','ZAR','INR','VND','CNY','THB','AUD','KRW','ILS','JPY','PLN','GBP','IDR','HUF','PHP','TRY','RUB','JOD','HKD','TWD','AED','EUR','DKK','USD','CAD','MYR','MMK','NOK','EGP','RON','SGD','NGN','CZK','PKR','SEK','NZD','BRL','UAH'];
+export const BASE_CURRENCY = 'VND';
+export const INVALID_PRICE_FILE = 'INVALID_PRICE_FILE';
+export const currencies=['HRK','CHF','MXN','QAR','KZT','SAR','CLP','ZAR','INR',BASE_CURRENCY,'CNY','THB','AUD','KRW','ILS','JPY','PLN','GBP','IDR','HUF','PHP','TRY','RUB','JOD','HKD','TWD','AED','EUR','DKK','USD','CAD','MYR','MMK','NOK','EGP','RON','SGD','NGN','CZK','PKR','SEK','NZD','BRL','UAH'];
 export const paymentFxStatuses=['fresh','stale','unavailable','not-required'];
+export const PAYMENT_SCHEMA_VERSION = 2;
+export const isPaymentFxStatus = value => paymentFxStatuses.includes(value);
+export const BENCHMARK_VND = 235000;
+export const DAILY_FX_CADENCE_MS = 86_400_000;
+export const DAILY_FX_START_UTC_MS = 20 * 3_600_000;
+export const DAILY_FX_WINDOW_MS = 3_600_000;
+
+export const isCatalogRateAmount = amount =>
+ Number.isFinite(amount) && amount > 0 && amount <= Number.MAX_SAFE_INTEGER;
+
+const isCatalogRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function validatePrices(document, currencies) {
+  const allowedCurrencies = new Set(currencies);
+  const fail = field => {
+    throw Object.assign(new Error(INVALID_PRICE_FILE), { code: INVALID_PRICE_FILE, field });
+  };
+  if (!Array.isArray(document) || document.length === 0) fail('packages');
+  const packages = new Map();
+  for (const [index, entry] of document.entries()) {
+    const path = `packages.${index}`;
+    if (!isCatalogRecord(entry) || Object.keys(entry).length !== 2 || !isCatalogRecord(entry.rate)) fail(path);
+    if (!Number.isSafeInteger(entry.package) || entry.package <= 0 || packages.has(entry.package)) {
+      fail(`${path}.package`);
+    }
+    const prices = new Map();
+    for (const [currency, amount] of Object.entries(entry.rate)) {
+      if (!allowedCurrencies.has(currency) || !isCatalogRateAmount(amount)) fail(`${path}.rate.${currency}`);
+      prices.set(currency, amount);
+    }
+    if (prices.get(BASE_CURRENCY) !== entry.package) fail(`${path}.rate.VND`);
+    if (entry.package === BENCHMARK_VND && prices.size !== currencies.length) fail(`${path}.rate`);
+    packages.set(entry.package, prices);
+  }
+  if (!packages.has(BENCHMARK_VND)) fail('benchmark');
+  const benchmark = packages.get(BENCHMARK_VND);
+  for (const [denomination, prices] of packages) {
+    for (const [currency, amount] of benchmark) {
+      if (prices.has(currency)) continue;
+      const derived = amount * (denomination / BENCHMARK_VND);
+      if (!Number.isFinite(derived) || derived <= 0) fail(`packages.${denomination}.rate.${currency}`);
+    }
+  }
+  return packages;
+}
+
+export function isDailyFxSnapshotStale(capturedAt, now) {
+ const captured = Date.parse(capturedAt);
+ if (!Number.isFinite(captured)) return true;
+ const slot = Math.floor((captured - DAILY_FX_START_UTC_MS) / DAILY_FX_CADENCE_MS);
+ const currentWindowEnd = (slot + 1) * DAILY_FX_CADENCE_MS + DAILY_FX_START_UTC_MS + DAILY_FX_WINDOW_MS;
+ return now >= currentWindowEnd;
+}
 export function normalizeRates(rows,base){
  if(!Array.isArray(rows))throw Error('Phản hồi API không hợp lệ');
  const rates={[base]:{rate:1,date:null}};
@@ -31,7 +86,7 @@ export function median(values){
 export function aggregateFxProviderValues(values){
  const out={};
  for(const [currency,providerValues] of Object.entries(values)){
-  if(currency==='VND'){out[currency]={rate:1,sources:['native'],estimated:false};continue;}
+  if(currency===BASE_CURRENCY){out[currency]={rate:1,sources:['native'],estimated:false};continue;}
   const valid=(Array.isArray(providerValues)?providerValues:[])
    .filter(v=>v&&Number.isFinite(v.rate)&&v.rate>0&&!v.stale)
    .map(v=>({name:v.provider||v.source||'unknown',rate:v.rate}));
@@ -61,7 +116,7 @@ export function normalizeTopWarOffers(payload){
    let nativeAmount=raw.native?.amount??null;
    if(nativeCurrency)nativeCurrency=String(nativeCurrency).toUpperCase();
    if(typeof nativeAmount==='string')nativeAmount=Number(nativeAmount);
-  if(!nativeCurrency&&finitePositive(nominal)){nativeCurrency='VND';nativeAmount=nominal;}
+  if(!nativeCurrency&&finitePositive(nominal)){nativeCurrency=BASE_CURRENCY;nativeAmount=nominal;}
    return {exchangeId:String(exchangeId??''),name:raw.name??null,items,
     native:{currency:nativeCurrency,amount:nativeAmount,present:Boolean(nativeCurrency&&finitePositive(nativeAmount))},
     nominalVnd:finitePositive(nominal)?nominal:null,endTimeMilli:raw.endTimeMilli??null,
@@ -84,7 +139,7 @@ export function rankTopWarOffers(normalizedOffers,{date,fx,topWarStatus='fresh',
   else if(!eligibleDate)reason=reason??'INVALID_DATE';
   else if(date<endDate||date===endDate){ } else reason=reason??'OFFER_EXPIRED';
   if(!reason&&o.native.present){
-   if(o.native.currency==='VND'){
+   if(o.native.currency===BASE_CURRENCY){
     effectiveVnd=o.native.amount;conversion={...conversion,kind:'native',estimated:false,rate:1,sources:['native']};
    }else{
     const fxValue=fx?.[o.native.currency];
@@ -106,18 +161,18 @@ const validTimestamp=value=>{
  return Boolean(match&&isValidIsoDate(`${match[1]}-${match[2]}-${match[3]}`)&&Number.isFinite(Date.parse(value)));
 };
 const plainObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
-const paymentEvidenceProviders=['Frankfurter','Open ER'];
-const paymentEvidenceStatuses=['usable','error','missing','invalid','not-requested'];
+export const PAYMENT_EVIDENCE_PROVIDERS=Object.freeze(['Frankfurter','Open ER']);
+export const PAYMENT_EVIDENCE_STATUSES=Object.freeze(['usable','error','missing','invalid','not-requested']);
 
 function normalizePaymentFxEvidence(value){
  if(!plainObject(value))return null;
  const normalizeTimestamp=value=>validTimestamp(value)?value:null;
  const normalizeRate=value=>finitePositive(value)?value:null;
- const normalizeProvider=value=>paymentEvidenceProviders.includes(value)?value:null;
+ const normalizeProvider=value=>PAYMENT_EVIDENCE_PROVIDERS.includes(value)?value:null;
  const providers=Array.isArray(value.providers)?value.providers.flatMap(provider=>{
   if(!plainObject(provider))return [];
   const name=normalizeProvider(provider.provider);
-  if(!name||!paymentEvidenceStatuses.includes(provider.status))return [];
+  if(!name||!PAYMENT_EVIDENCE_STATUSES.includes(provider.status))return [];
   return [{
    provider:name,
    status:provider.status,
@@ -150,15 +205,15 @@ function validatePaymentOption(value){
  if(!plainObject(value))throw Error('Phản hồi API không hợp lệ');
  const {currency,nativeAmount,fxStatus,vndPerUnit,fxLastUpdatedAt,fxEvidence}=value;
  if(!currencies.includes(currency)||!finitePositive(nativeAmount)
-  ||!paymentFxStatuses.includes(fxStatus)
+  ||!isPaymentFxStatus(fxStatus)
   ||!(fxLastUpdatedAt===null||validTimestamp(fxLastUpdatedAt))){
   throw Error('Phản hồi API không hợp lệ');
  }
  if(fxStatus==='not-required'){
-  if(currency!=='VND'||vndPerUnit!==1||fxEvidence!==null)throw Error('Phản hồi API không hợp lệ');
+  if(currency!==BASE_CURRENCY||vndPerUnit!==1||fxEvidence!==null)throw Error('Phản hồi API không hợp lệ');
  }else if(fxStatus==='unavailable'){
-  if(currency==='VND'||vndPerUnit!==null)throw Error('Phản hồi API không hợp lệ');
- }else if(currency==='VND'||!finitePositive(vndPerUnit)||!validTimestamp(fxLastUpdatedAt)){
+  if(currency===BASE_CURRENCY||vndPerUnit!==null)throw Error('Phản hồi API không hợp lệ');
+ }else if(currency===BASE_CURRENCY||!finitePositive(vndPerUnit)||!validTimestamp(fxLastUpdatedAt)){
   throw Error('Phản hồi API không hợp lệ');
  }
  return {
@@ -168,7 +223,7 @@ function validatePaymentOption(value){
 }
 
 export function normalizePaymentEstimateResponse(payload){
- if(!plainObject(payload)||payload.schemaVersion!==2||!validTimestamp(payload.generatedAt)
+ if(!plainObject(payload)||payload.schemaVersion!==PAYMENT_SCHEMA_VERSION||!validTimestamp(payload.generatedAt)
   ||!Array.isArray(payload.packages)||payload.packages.length===0){
   throw Error('Phản hồi API không hợp lệ');
  }
@@ -191,12 +246,12 @@ export function normalizePaymentEstimateResponse(payload){
    return normalized;
   });
   if(currencies.some(currency=>!seen.has(currency)))throw Error('Phản hồi API không hợp lệ');
-  const vnd=options.find(option=>option.currency==='VND');
+  const vnd=options.find(option=>option.currency===BASE_CURRENCY);
   if(vnd.nativeAmount!==value.packageVnd)throw Error('Phản hồi API không hợp lệ');
   return {packageId:value.packageId,packageVnd:value.packageVnd,options};
  });
- if(!packageValues.has(235000))throw Error('Phản hồi API không hợp lệ');
- return {schemaVersion:2,generatedAt:payload.generatedAt,packages};
+ if(!packageValues.has(BENCHMARK_VND))throw Error('Phản hồi API không hợp lệ');
+ return {schemaVersion:PAYMENT_SCHEMA_VERSION,generatedAt:payload.generatedAt,packages};
 }
 
 export function selectPaymentPackage(packages,selectedPackageVnd){
@@ -205,7 +260,7 @@ export function selectPaymentPackage(packages,selectedPackageVnd){
  }
  const exact=packages.find(packageData=>packageData.packageVnd===selectedPackageVnd);
  if(exact)return exact;
- const benchmark=packages.find(packageData=>packageData.packageVnd===235000);
+ const benchmark=packages.find(packageData=>packageData.packageVnd===BENCHMARK_VND);
  if(!benchmark)throw Error('Dữ liệu chuẩn không hợp lệ');
  const scale=selectedPackageVnd/benchmark.packageVnd;
  return {
@@ -214,7 +269,7 @@ export function selectPaymentPackage(packages,selectedPackageVnd){
   packageVnd:selectedPackageVnd,
   options:benchmark.options.map(option=>({
    ...option,
-   nativeAmount:option.currency==='VND'?selectedPackageVnd:option.nativeAmount*scale
+   nativeAmount:option.currency===BASE_CURRENCY?selectedPackageVnd:option.nativeAmount*scale
   }))
  };
 }
@@ -224,6 +279,13 @@ export function isValidVisaPercent(value){
  if(typeof value==='string'&&(value.trim()===''||! /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())))return false;
  const percent=typeof value==='number'?value:Number(value);
  return Number.isFinite(percent)&&percent>=0&&percent<=100;
+}
+
+export function comparePaymentTotals(a, b, aKey, bKey, descending = false) {
+ if (a === null && b !== null) return 1;
+ if (a !== null && b === null) return -1;
+ if (a !== null && b !== null && a !== b) return descending ? b - a : a - b;
+ return aKey < bKey ? -1 : aKey > bKey ? 1 : 0;
 }
 
 export function calculatePaymentEstimates(packages,visaPercent){
@@ -237,14 +299,7 @@ export function calculatePaymentEstimates(packages,visaPercent){
    );
    const estimateVnd=rateAvailable?option.nativeAmount*option.vndPerUnit*(1+percent/100):null;
    return {...option,estimateVnd:Number.isFinite(estimateVnd)?estimateVnd:null};
-  }).sort((a,b)=>{
-   if(a.estimateVnd===null&&b.estimateVnd!==null)return 1;
-   if(a.estimateVnd!==null&&b.estimateVnd===null)return -1;
-   if(a.estimateVnd!==null&&b.estimateVnd!==null&&a.estimateVnd!==b.estimateVnd){
-    return a.estimateVnd-b.estimateVnd;
-   }
-   return a.currency<b.currency?-1:a.currency>b.currency?1:0;
-  });
+  }).sort((a,b)=>comparePaymentTotals(a.estimateVnd,b.estimateVnd,a.currency,b.currency));
   return {...packageData,options};
  });
 }

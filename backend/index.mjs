@@ -21,7 +21,7 @@ function boundedInteger(value, min, max, name) {
 export async function buildServer({
   dbPath = defaultDatabase, adminUser, adminPassword, fetcher, clock = Date.now,
   refreshMinutes = 60, logRetentionDays = 30, configuredOrigin, trustedProxy, secureCookies = false,
-  distDirectory, storage, vercelProxy = false,
+  distDirectory, storage, vercelProxy = false, fxEndpoints,
 } = {}) {
   const intervalMs = boundedInteger(refreshMinutes, 5, 1_440, 'REFRESH_MINUTES') * 60_000;
   const retentionMs = boundedInteger(logRetentionDays, 1, 365, 'LOG_RETENTION_DAYS') * dayMs;
@@ -47,7 +47,7 @@ export async function buildServer({
       distDirectory,
     });
     const server = createServer({
-      clock, fetcher, onEstimator: value => { estimate = value; },
+      clock, fetcher, fxEndpoints, onEstimator: value => { estimate = value; },
       readPriceDocument: async () => (await pricing.prices()).document,
       readFxSnapshot: () => pricing.latest(),
       handleRequest: handler,

@@ -1,3 +1,4 @@
+import { FX_ENDPOINTS } from './fixtures/fx-endpoints.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -38,7 +39,7 @@ async function withPaymentServer({prices=sourceDocument(),fetcher=async()=>{thro
  let server;
  try{
   if(prices!==null)await writeFile(join(directory,'price_v2.json'),typeof prices==='string'?prices:JSON.stringify(prices));
-  server=createServer({fetcher,clock,priceDataDirectory:pathToFileURL(`${directory}/`)});
+  server=createServer({fxEndpoints:FX_ENDPOINTS,fetcher,clock,priceDataDirectory:pathToFileURL(`${directory}/`)});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   await fn(`http://127.0.0.1:${server.address().port}`,directory);
  }finally{
@@ -248,6 +249,7 @@ test('failed refresh retains stale FX indefinitely until replacement or restart'
    vndPerUnit:fresh.vndPerUnit
   });
   const restartedServer=createServer({
+   fxEndpoints:FX_ENDPOINTS,
    clock:()=>now,
    priceDataDirectory:pathToFileURL(`${directory}/`),
    fetcher:async()=>{throw Error('offline');}

@@ -9,7 +9,7 @@ import type { IHistoryCore } from './HistoryCore.types';
 export class HistoryCore implements IHistoryCore {
   buildTimeline = (
     snapshots: IPriceSnapshot[],
-    intervalMs?: number,
+    intervalMs?: BASE.TNumber,
   ): IHistoryPoint[] => {
     const points: IHistoryPoint[] = [];
 
@@ -39,7 +39,9 @@ export class HistoryCore implements IHistoryCore {
     denomination: number,
     channel: string,
   ): THistoryPointQuote => {
-    if (!point.snapshot) return null;
+    if (!point.snapshot) {
+      return null;
+    }
 
     return (
       pricingCore

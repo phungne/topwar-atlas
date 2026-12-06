@@ -1,26 +1,26 @@
 export type TFxStatus = 'fresh' | 'stale' | 'unavailable' | 'not-required';
 
 export interface IPriceOption {
-  currency: string;
-  nativeAmount: number;
+  currency: BASE.TRequiredString;
+  nativeAmount: BASE.TRequiredNumber;
   fxStatus: TFxStatus;
-  vndPerUnit: number | null;
-  fxLastUpdatedAt: string | null;
-  fxEvidence: { selectedProvider: string | null } | null;
+  vndPerUnit: BASE.TNullableNumber;
+  fxLastUpdatedAt: BASE.TNullableString;
+  fxEvidence: { selectedProvider: BASE.TNullableString } | null;
 }
 
 export interface IPricePackage {
-  packageId: string;
-  packageVnd: number;
+  packageId: BASE.TRequiredString;
+  packageVnd: BASE.TRequiredNumber;
   options: IPriceOption[];
 }
 
 export interface IPriceSnapshot {
-  generatedAt: string;
-  capturedAt: string;
+  generatedAt: BASE.TRequiredString;
+  capturedAt: BASE.TRequiredString;
   packages: IPricePackage[];
 }
 
 export interface IPriceRow extends IPriceOption {
-  estimateVnd: number | null;
+  estimateVnd: BASE.TNullableNumber;
 }

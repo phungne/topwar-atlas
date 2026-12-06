@@ -1,18 +1,18 @@
-import { getRouteApi } from '@tanstack/react-router';
+import { useLocation } from '@tanstack/react-router';
 
 import { switchI18nLocale } from '../../../infrastructure/locales/InitializeI18n/InitializeI18n';
+import { parseAppSearch } from '../../Router/ParseAppSearch/ParseAppSearch';
 import { AppShell } from '../appShell/AppShell';
 
-const routeApi = getRouteApi('/');
-
 export const IndexPage = () => {
-  const { view, range, currency } = routeApi.useSearch();
+  const { pathname, search } = useLocation();
+  const { view, range, currency } = parseAppSearch(search);
 
   return (
     <AppShell
       currency={currency}
       range={range}
-      view={view}
+      view={pathname === '/gold' ? 'gold' : view}
       onLocale={switchI18nLocale}
     />
   );

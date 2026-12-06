@@ -18,6 +18,7 @@ import {
 } from '../../../infrastructure/locales/Locale/Locale.constants';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
+import { DropDown } from '../../components/atoms/DropDown/DropDown';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
 import type { TAppView } from '../../Router/ParseAppSearch/ParseAppSearch.types';
 import {
@@ -65,7 +66,7 @@ export const AppShell = ({
 }: IAppShellProps) => {
   const { t, locale, persistLocale } = useLocale();
   const [localeError, setLocaleError] = useState(didInitialLocaleLoadFail());
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
 
   const changeLocale = async (value: string) => {
     const next = resolveLocale(value);
@@ -150,6 +151,7 @@ export const AppShell = ({
               aria-current={view === 'gold' ? 'page' : undefined}
               aria-label={t('gold')}
               className={view === 'gold' ? 'selected-link' : undefined}
+              search={{ view: APP_VIEWS.HISTORY, range, currency }}
               title={sidebarCollapsed ? t('gold') : undefined}
               to="/gold"
             >
@@ -190,5 +192,3 @@ export const AppShell = ({
     </div>
   );
 };
-
-import { DropDown } from '../../components/atoms/DropDown/DropDown';

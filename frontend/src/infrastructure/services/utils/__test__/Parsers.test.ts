@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { pricingCore } from '../../../../domain/cores/Pricing/PricingCore';
 import { RequestError } from '../../../../domain/types/Request/Request';
-import { parseCatalog, parseHistory, parseSnapshot } from '../Parsers/Parsers';
+import {
+  parseCatalog,
+  parseCatalogUpdate,
+  parseHistory,
+  parseSession,
+  parseSessionChange,
+  parseSnapshot,
+} from '../Parsers/Parsers';
 
 const timestamp = '2026-12-01T00:00:00Z';
 const evidence = {
@@ -42,12 +49,69 @@ const snapshot = {
 
 const packageOf = (data: typeof snapshot) => {
   const pack = data.packages[0];
-  if (!pack) throw new Error('fixture package missing');
+
+  if (!pack) {
+    throw new Error('fixture package missing');
+  }
 
   return pack;
 };
 
 describe('service parsers', () => {
+  it.each([null, undefined, {}])(
+    'rejects absent or incomplete read payloads (%j)',
+    (payload) => {
+      expect(() => parseSnapshot(payload)).toThrow(
+        expect.objectContaining({ code: 'INVALID_RESPONSE' }),
+      );
+      expect(() => parseHistory(payload, 'USD')).toThrow(
+        expect.objectContaining({ code: 'INVALID_RESPONSE' }),
+      );
+      expect(() => parseCatalog(payload, '"revision-1"')).toThrow(
+        expect.objectContaining({ code: 'INVALID_RESPONSE' }),
+      );
+      expect(() => parseSession(payload)).toThrow(
+        expect.objectContaining({ code: 'INVALID_RESPONSE' }),
+      );
+    },
+  );
+
+  it.each([null, undefined])(
+    'treats an absent history interval as optional (%j)',
+    (intervalMs) => {
+      expect(parseHistory({ snapshots: [], intervalMs }, 'USD')).toEqual({
+        snapshots: [],
+      });
+    },
+  );
+
+  it('validates required fields on successful mutation responses', () => {
+    expect(() =>
+      parseSessionChange({ authenticated: true }, true),
+    ).not.toThrow();
+    expect(() =>
+      parseSessionChange({ authenticated: false }, false),
+    ).not.toThrow();
+    expect(() => parseCatalogUpdate({ revision: 1 })).not.toThrow();
+
+    for (const payload of [
+      null,
+      undefined,
+      {},
+      { authenticated: null, revision: null },
+    ]) {
+      expect(() => parseSessionChange(payload, true)).toThrow(
+        expect.objectContaining({ code: 'INVALID_RESPONSE' }),
+      );
+      expect(() => parseCatalogUpdate(payload)).toThrow(
+        expect.objectContaining({ code: 'INVALID_RESPONSE' }),
+      );
+    }
+
+    expect(() => parseSessionChange({ authenticated: false }, true)).toThrow(
+      RequestError,
+    );
+  });
   it('normalizes a complete valid snapshot and captured timestamp', () => {
     expect(parseSnapshot(snapshot)).toMatchObject({
       generatedAt: snapshot.generatedAt,
@@ -209,5 +273,9 @@ describe('service parsers', () => {
     const catalog = [{ package: 235000, rate: { VND: 235000, USD: 10 } }];
     expect(parseCatalog(catalog, '"revision-1"').etag).toBe('"revision-1"');
     expect(() => parseCatalog(catalog, undefined)).toThrow();
+    expect(() => parseCatalog(catalog, null)).toThrow();
+    expect(() => parseCatalog([{ package: 235000 }], '"revision-1"')).toThrow(
+      RequestError,
+    );
   });
 });

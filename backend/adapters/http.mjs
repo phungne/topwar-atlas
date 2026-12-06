@@ -2,12 +2,15 @@ import { createHash, randomBytes, timingSafeEqual, scrypt as scryptCallback } fr
 import { readFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { promisify } from 'node:util';
+import { INVALID_PRICE_FILE } from '../../public/engine.mjs';
 
+const INVALID_JSON = 'INVALID_JSON';
+const MAX_LOGIN_ATTEMPTS = 5;
 const scrypt = promisify(scryptCallback);
-const sessionMs = 8 * 60 * 60_000;
-const logInWindowMs = 15 * 60_000;
-const maxBody = 1_048_576;
-const tokenPattern = /^[a-f0-9]{64}$/;
+const SESSION_TTL_MS = 8 * 60 * 60_000;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const MAX_JSON_BODY_BYTES = 1_048_576;
+const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const newToken = () => randomBytes(32).toString('hex');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const listedViews = new Set(['prices', 'history', 'admin', 'login', 'estimate', 'compare']);
@@ -61,7 +64,7 @@ async function jsonBody(req) {
   let size = 0;
   for await (const part of req.iterator({ destroyOnReturn: false })) {
     size += part.length;
-    if (size > maxBody) {
+    if (size > MAX_JSON_BODY_BYTES) {
       req.resume();
       throw { status: 413, code: 'PAYLOAD_TOO_LARGE' };
     }
@@ -70,13 +73,13 @@ async function jsonBody(req) {
   try {
     return JSON.parse(Buffer.concat(parts).toString('utf8'));
   } catch {
-    throw { status: 400, code: 'INVALID_JSON' };
+    throw Object.assign(new Error(INVALID_JSON), { status: 400, code: INVALID_JSON });
   }
 }
 
 async function selectedSession(req, store, clock) {
   const token = cookieValue(req, 'topup_auth');
-  if (!token || !tokenPattern.test(token)) return undefined;
+  if (!token || !TOKEN_PATTERN.test(token)) return undefined;
   const tokenHash = digest(token);
   const session = await store.session(tokenHash, clock());
   return session && { ...session, tokenHash };
@@ -84,7 +87,7 @@ async function selectedSession(req, store, clock) {
 
 function visitToken(req) {
   const existing = cookieValue(req, 'topup_visit');
-  return existing && tokenPattern.test(existing) ? existing : newToken();
+  return existing && TOKEN_PATTERN.test(existing) ? existing : newToken();
 }
 
 function allowedOrigin(req, configuredOrigin) {
@@ -126,10 +129,11 @@ export async function createHttpHandler({
       return true;
     };
     const auth = () => selectedSession(req, store, clock);
-    const log = (session, sessionId, event, entry) => store.logAccess({
+    const accessEvent = (session, sessionId, event, entry) => ({
       at: isoNow(), sessionId, event, entry, account: session?.account,
       source: referrerHost(req), network: networkPrefix(requestAddress(req, trustedProxy, vercelProxy)),
     });
+    const log = (...args) => store.logAccess(accessEvent(...args));
 
     if (method === 'GET' && route === '/index.html') {
       res.setHeader('Location', '/');
@@ -175,7 +179,7 @@ export async function createHttpHandler({
           if (!storedKey) return fail(503, 'LOGIN_UNAVAILABLE');
           const network = networkPrefix(requestAddress(req, trustedProxy, vercelProxy)) ?? 'unknown';
           const now = clock();
-          if (await store.loginAttempt(network, now, now + logInWindowMs) > 5) {
+          if (await store.loginAttempt(network, now, now + LOGIN_WINDOW_MS) > MAX_LOGIN_ATTEMPTS) {
             await log(undefined, sessionId, 'login_limited', route);
             return fail(429, 'TOO_MANY_ATTEMPTS');
           }
@@ -187,20 +191,24 @@ export async function createHttpHandler({
             await log(undefined, sessionId, 'login_failed', route);
             return fail(401, 'INVALID_CREDENTIALS');
           }
-          if (session) await store.revokeSession(session.tokenHash);
           const token = newToken();
           const newSessionId = newToken();
-          await store.createSession(digest(token), newSessionId, adminUser, now + sessionMs);
-          await log({ account: adminUser }, newSessionId, 'login_succeeded', route);
+          await store.changeSession({
+            previousHash: session?.tokenHash,
+            next: { hash: digest(token), id: newSessionId, account: adminUser, expiresAt: now + SESSION_TTL_MS },
+            audit: accessEvent({ account: adminUser }, newSessionId, 'login_succeeded', route),
+          });
           res.setHeader('Set-Cookie', [
-            cookie('topup_auth', token, sessionMs / 1000, secureCookies),
-            cookie('topup_visit', newToken(), sessionMs / 1000, secureCookies),
+            cookie('topup_auth', token, SESSION_TTL_MS / 1000, secureCookies),
+            cookie('topup_visit', newToken(), SESSION_TTL_MS / 1000, secureCookies),
           ]);
           send(200, { authenticated: true });
         } else if (route === '/api/logout') {
           if (session) {
-            await store.revokeSession(session.tokenHash);
-            await log(session, sessionId, 'logout', route);
+            await store.changeSession({
+              previousHash: session.tokenHash,
+              audit: accessEvent(session, sessionId, 'logout', route),
+            });
           }
           res.setHeader('Set-Cookie', [cookie('topup_auth', '', 0, secureCookies), cookie('topup_visit', '', 0, secureCookies)]);
           send(200, { authenticated: false });
@@ -215,13 +223,15 @@ export async function createHttpHandler({
         } else {
           const revision = /^"([1-9]\d*)"$/.exec(req.headers['if-match'] ?? '');
           if (!revision) return fail(428, 'PRICE_REVISION_REQUIRED');
-          const next = await pricing.update(await jsonBody(req), Number(revision[1]), session.account, session.id);
+          const expectedRevision = Number(revision[1]);
+          if (!Number.isSafeInteger(expectedRevision)) return fail(400, 'INVALID_PRICE_REVISION');
+          const next = await pricing.update(await jsonBody(req), expectedRevision, session.account, session.id);
           if (next === null) return fail(409, 'PRICE_REVISION_CONFLICT');
           res.setHeader('ETag', `"${next}"`);
           send(200, { revision: next });
         }
       } catch (error) {
-        if (error.message === 'INVALID_PRICE_FILE') fail(400, 'INVALID_PRICE_FILE', { field: error.field });
+        if (error.code === INVALID_PRICE_FILE) fail(400, INVALID_PRICE_FILE, { field: error.field });
         else if (error.status && error.code) fail(error.status, error.code);
         else throw error;
       }
@@ -236,7 +246,7 @@ export async function createHttpHandler({
       const entry = route === '/' && listedViews.has(view) ? `/?view=${view}` : route;
       await log(session, sessionId, 'visit', entry);
       if (cookieValue(req, 'topup_visit') !== token) {
-        res.setHeader('Set-Cookie', cookie('topup_visit', token, sessionMs / 1000, secureCookies));
+        res.setHeader('Set-Cookie', cookie('topup_visit', token, SESSION_TTL_MS / 1000, secureCookies));
       }
       try {
         send(200, await readFile(new URL('index.html', distDirectory)), 'text/html; charset=utf-8');

@@ -16,8 +16,9 @@ const loadResource = (locale: TLocale): Record<string, unknown> => {
   );
   const resource: unknown = JSON.parse(contents);
 
-  if (!isRecord(resource))
+  if (!isRecord(resource)) {
     throw new Error(`Invalid locale resource: ${locale}`);
+  }
 
   return resource;
 };

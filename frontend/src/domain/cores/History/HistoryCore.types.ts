@@ -7,7 +7,7 @@ import type { IPriceSnapshot } from '../../types/Pricing/Pricing.types';
 export interface IHistoryCore {
   buildTimeline: (
     snapshots: IPriceSnapshot[],
-    intervalMs?: number,
+    intervalMs?: BASE.TNumber,
   ) => IHistoryPoint[];
   getQuote: (
     point: IHistoryPoint,

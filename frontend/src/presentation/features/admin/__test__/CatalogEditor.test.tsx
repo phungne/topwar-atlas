@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
@@ -6,6 +5,10 @@ import type { PropsWithChildren } from 'react';
 import { initReactI18next } from 'react-i18next';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
+import {
+  QueryClient,
+  QueryClientProvider,
+} from '../../../../application/usecases/queryRuntime';
 import { pricingCore } from '../../../../domain/cores/Pricing/PricingCore';
 import { RequestError } from '../../../../domain/types/Request/Request';
 import type {
@@ -68,18 +71,46 @@ const renderEditor = (saveCatalog: ITopupGateway['saveCatalog']) => {
 
   return {
     client,
-    ...render(<CatalogEditor catalog={catalog} onReload={vi.fn()} />, {
-      wrapper,
-    }),
+    ...render(
+      <CatalogEditor catalog={catalog} onReload={vi.fn()} onSaved={vi.fn()} />,
+      {
+        wrapper,
+      },
+    ),
   };
 };
 
 describe('catalog editor errors', () => {
+  it('allows removing a newly added row even after entering VND', async () => {
+    renderEditor(vi.fn());
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const input = screen.getAllByRole('textbox').at(-1);
+
+    if (!input) {
+      throw new Error('new currency input missing');
+    }
+
+    await userEvent.type(input, 'VND');
+    expect(input).toBeEnabled();
+    const remove = screen.getAllByRole('button', { name: 'Remove VND' }).at(-1);
+
+    if (!remove) {
+      throw new Error('new currency remove action missing');
+    }
+
+    await userEvent.click(remove);
+    expect(input).not.toBeInTheDocument();
+  });
+
   it('retains the form and identifies an invalid catalog without saving', async () => {
     const saveCatalog = vi.fn().mockResolvedValue(undefined);
     renderEditor(saveCatalog);
     const input = screen.getAllByRole('spinbutton')[0];
-    if (!input) throw new Error('editable rate missing');
+
+    if (!input) {
+      throw new Error('editable rate missing');
+    }
+
     await userEvent.clear(input);
     await userEvent.type(input, '0');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -93,7 +124,11 @@ describe('catalog editor errors', () => {
       .mockRejectedValue(new RequestError(409, 'PRICE_REVISION_CONFLICT'));
     renderEditor(saveCatalog);
     const input = screen.getAllByRole('spinbutton')[0];
-    if (!input) throw new Error('editable rate missing');
+
+    if (!input) {
+      throw new Error('editable rate missing');
+    }
+
     await userEvent.clear(input);
     await userEvent.type(input, '1.25');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));

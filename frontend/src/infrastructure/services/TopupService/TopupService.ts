@@ -6,7 +6,10 @@ import type {
 import { BaseRequest } from '../BaseRequest/BaseRequest';
 import {
   parseCatalog,
+  parseCatalogUpdate,
   parseHistory,
+  parseSession,
+  parseSessionChange,
   parseSnapshot,
 } from '../utils/Parsers/Parsers';
 
@@ -38,21 +41,22 @@ export class TopupService implements ITopupGateway {
       await this.request.request('/api/session', signal ? { signal } : {})
     ).payload;
 
-    if (!isRecord(payload) || typeof payload.authenticated !== 'boolean') {
-      return Promise.reject(new RequestError(502, 'INVALID_RESPONSE'));
-    }
-    return payload.authenticated;
+    return parseSession(payload);
   }
 
   async login(username: string, password: string) {
-    await this.request.request('/api/login', {
+    const { payload } = await this.request.request('/api/login', {
       method: 'POST',
       data: { username: username.trim(), password },
     });
+    parseSessionChange(payload, true);
   }
 
   async logout() {
-    await this.request.request('/api/logout', { method: 'POST' });
+    const { payload } = await this.request.request('/api/logout', {
+      method: 'POST',
+    });
+    parseSessionChange(payload, false);
   }
 
   async catalog(signal?: AbortSignal) {
@@ -61,19 +65,15 @@ export class TopupService implements ITopupGateway {
       signal ? { signal } : {},
     );
 
-    return parseCatalog(result.payload, result.headers.etag);
+    return parseCatalog(result.payload, result.headers?.etag);
   }
 
   async saveCatalog(catalog: ICatalogPackage[], etag: string) {
-    await this.request.request('/api/admin/prices', {
+    const { payload } = await this.request.request('/api/admin/prices', {
       method: 'PUT',
       data: catalog,
       headers: { 'If-Match': etag },
     });
+    parseCatalogUpdate(payload);
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-
-import { RequestError } from '../../../domain/types/Request/Request';

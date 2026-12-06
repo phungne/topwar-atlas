@@ -1,3 +1,4 @@
+import { FX_ENDPOINTS } from '../../test/fixtures/fx-endpoints.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -7,8 +8,11 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { buildServer } from '../index.mjs';
+import { nextCaptureAt } from '../application/pricing.mjs';
+import { isDailyFxSnapshotStale } from '../../public/engine.mjs';
 import { openStore } from '../adapters/sqlite.mjs';
 import { openTursoStore } from '../adapters/turso.mjs';
+import { validatePrices } from '../domain/prices.mjs';
 
 const source = JSON.parse(await readFile(new URL('../../data/price_v2.json', import.meta.url), 'utf8'));
 const benchmark = source.find(entry => entry.package === 235000);
@@ -16,7 +20,57 @@ const frankfurter = Object.keys(benchmark.rate).filter(code => code !== 'EUR').m
   base: 'EUR', quote, rate: quote === 'VND' ? 27000 : 1,
 }));
 const adminUser = 'operator';
+
+test('SQLite and libSQL roll back session replacement when its audit write fails', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'game-topup-session-'));
+  const sqlite = openStore(':memory:');
+  try {
+    const libsql = await openTursoStore({ url: pathToFileURL(join(directory, 'session.db')).href });
+    try {
+      for (const store of [sqlite, libsql]) {
+        const audit = { at: '2026-12-06T00:00:00Z', sessionId: 'old-id', event: 'login_succeeded',
+          account: adminUser, entry: '/api/login', source: null, network: null };
+        await store.changeSession({ next: { hash: 'old', id: 'old-id', account: adminUser, expiresAt: 100 }, audit });
+        await assert.rejects(async () => store.changeSession({
+          previousHash: 'old', next: { hash: 'new', id: 'new-id', account: adminUser, expiresAt: 100 },
+          audit: { ...audit, at: null, sessionId: 'new-id' },
+        }));
+        assert.equal((await store.session('old', 0))?.id, 'old-id');
+        assert.equal(await store.session('new', 0), undefined);
+      }
+    } finally {
+      libsql.close();
+    }
+  } finally {
+    sqlite.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 const adminPassword = 'fixture-only-long-password';
+
+test('catalog validation preserves the server error code and first invalid field', () => {
+  const currencies = Object.keys(benchmark.rate);
+  const cases = [
+    [[benchmark, benchmark], 'packages.1.package'],
+    [[{ package: 1, rate: { VND: 1 } }], 'benchmark'],
+    [[{ ...benchmark, rate: { ...benchmark.rate, ZZZ: 1 } }], 'packages.0.rate.ZZZ'],
+    [[{ ...benchmark, rate: { ...benchmark.rate, USD: Number.MAX_SAFE_INTEGER + 1 } }], 'packages.0.rate.USD'],
+    [[{ ...benchmark, rate: { ...benchmark.rate, USD: Number.MIN_VALUE } },
+      { package: 1, rate: { VND: 1 } }], 'packages.1.rate.USD'],
+  ];
+  for (const [catalog, field] of cases) {
+    assert.throws(() => validatePrices(catalog, currencies), {
+      message: 'INVALID_PRICE_FILE', field,
+    });
+  }
+});
+
+test('daily FX remains current through the next capture window', () => {
+  const capturedAt = '2026-12-04T20:35:00Z';
+  assert.equal(nextCaptureAt(Date.parse(capturedAt)), Date.parse('2026-12-05T20:00:00Z'));
+  assert.equal(isDailyFxSnapshotStale(capturedAt, Date.parse('2026-12-05T20:59:59Z')), false);
+  assert.equal(isDailyFxSnapshotStale(capturedAt, Date.parse('2026-12-05T21:00:00Z')), true);
+});
 
 test('long history can sample time buckets without deleting snapshots', () => {
   const store = openStore(':memory:');
@@ -32,7 +86,7 @@ test('long history can sample time buckets without deleting snapshots', () => {
 });
 
 async function fixture(options) {
-  const instance = await buildServer({ dbPath: ':memory:', adminUser, adminPassword, ...options });
+  const instance = await buildServer({ fxEndpoints: FX_ENDPOINTS, dbPath: ':memory:', adminUser, adminPassword, ...options });
   instance.server.listen(0, '127.0.0.1');
   await once(instance.server, 'listening');
   const origin = `http://127.0.0.1:${instance.server.address().port}`;
@@ -54,6 +108,17 @@ test('libSQL adapter keeps snapshot history and atomically versions price edits'
     assert.equal(await storage.updatePrices({ document, expectedRevision: 1, at, account: adminUser, sessionId: 'fixture' }), 2);
     assert.equal(await storage.updatePrices({ document: source, expectedRevision: 1, at, account: adminUser, sessionId: 'fixture' }), null);
     assert.deepEqual((await storage.currentPrices()).document, document);
+    const auditDatabase = new DatabaseSync(join(directory, 'data.db'));
+    try {
+      const audit = auditDatabase.prepare(
+        'SELECT account, session_id, previous_revision, revision FROM access_events WHERE event=?',
+      ).all('prices_updated');
+      assert.deepEqual(audit.map(row => ({ ...row })), [
+        { account: adminUser, session_id: 'fixture', previous_revision: 1, revision: 2 },
+      ]);
+    } finally {
+      auditDatabase.close();
+    }
     assert.equal((await (await app.request('/api/topwar-payment-estimates')).json()).priceRevision, 1);
     assert.equal((await (await app.request('/api/history?range=1w')).json()).snapshots.length, 1);
   } finally {
@@ -107,7 +172,7 @@ test('daily capture accepts only the 03:00 hour in Vietnam and reads never refre
     assert.equal(upstreamCalls, failedCalls);
     assert.deepEqual(await (await app.request('/api/topwar-payment-estimates')).json(), latest);
     const history = await (await app.request('/api/history?range=3d&currency=USD')).json();
-    assert.equal(history.intervalMs, 3_600_000);
+    assert.equal(history.intervalMs, 86_400_000);
     assert.equal(history.snapshots.length, 1);
     assert.deepEqual(history.snapshots[0].data.packages[0].options.map(option => option.currency), ['USD']);
     assert.equal((await app.request('/api/history?range=invalid')).status, 400);
@@ -134,6 +199,9 @@ test('public visits are logged and only same-origin authenticated operators with
     const revisionRoute = '/api/admin/prices';
     const headers = { origin: app.origin, 'content-type': 'application/json', cookie: visitCookie };
     assert.equal((await app.request(revisionRoute)).status, 401);
+    const malformed = await app.request('/api/login', { method: 'POST', headers, body: '{' });
+    assert.equal(malformed.status, 400);
+    assert.equal((await malformed.json()).error.code, 'INVALID_JSON');
     assert.equal((await app.request('/api/login', {
       method: 'POST', headers: { ...headers, origin: 'https://third-party.example' },
       body: JSON.stringify({ username: adminUser, password: adminPassword }),
@@ -144,6 +212,11 @@ test('public visits are logged and only same-origin authenticated operators with
     assert.equal(login.status, 200);
     const authCookie = login.headers.getSetCookie().find(value => value.startsWith('topup_auth=')).split(';')[0];
     const authenticated = { ...headers, cookie: authCookie };
+    const unsafeRevision = await app.request(revisionRoute, {
+      method: 'PUT', headers: { ...authenticated, 'if-match': '"9007199254740993"' }, body: '[]',
+    });
+    assert.equal(unsafeRevision.status, 400);
+    assert.equal((await unsafeRevision.json()).error.code, 'INVALID_PRICE_REVISION');
     const prices = await app.request(revisionRoute, { headers: authenticated });
     assert.equal(prices.headers.get('etag'), '"1"');
     assert.deepEqual(await prices.json(), source);

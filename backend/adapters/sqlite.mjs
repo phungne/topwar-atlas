@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { schema } from './schema.mjs';
+import { LATEST_SNAPSHOT, SNAPSHOT_HISTORY, parseSnapshot } from './snapshots.mjs';
 
 export function openStore(file) {
   const db = new DatabaseSync(file);
@@ -16,9 +17,6 @@ export function openStore(file) {
   const currentPrices = db.prepare('SELECT revision, document FROM price_versions ORDER BY revision DESC LIMIT 1');
   const addPrices = db.prepare('INSERT INTO price_versions(document,created_at,account) VALUES (?,?,?)');
   const parsePrices = row => row && { revision: row.revision, document: JSON.parse(row.document) };
-  const parseSnapshot = row => row && {
-    capturedAt: row.captured_at, priceRevision: row.revision, data: JSON.parse(row.data),
-  };
   const transact = work => {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -52,28 +50,22 @@ export function openStore(file) {
       db.prepare('INSERT OR IGNORE INTO snapshots(slot,revision,captured_at,data) VALUES (?,?,?,?)')
         .run(slot, revision, capturedAt, JSON.stringify(data));
     },
-    latestSnapshot: () => parseSnapshot(db.prepare('SELECT * FROM snapshots ORDER BY captured_at DESC, slot DESC LIMIT 1').get()),
+    latestSnapshot: () => parseSnapshot(db.prepare(LATEST_SNAPSHOT).get()),
     history(start, end, sampleMs) {
       // Keep the latest observation in each time bucket without rewriting stored snapshots.
-      return db.prepare(`
-        WITH points AS (
-          SELECT slot, ROW_NUMBER() OVER (
-            PARTITION BY CAST(slot / ? AS INTEGER) ORDER BY captured_at DESC, slot DESC
-          ) AS recency
-          FROM snapshots WHERE captured_at BETWEEN ? AND ?
-        )
-        SELECT snapshots.* FROM snapshots JOIN points USING (slot) WHERE points.recency = 1
-        ORDER BY captured_at, slot
-      `).all(sampleMs, start, end).map(parseSnapshot);
+      return db.prepare(SNAPSHOT_HISTORY).all(sampleMs, start, end).map(parseSnapshot);
     },
-    createSession(tokenHash, sessionId, account, expiresAt) {
-      db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run(tokenHash, sessionId, account, expiresAt);
+    changeSession({ previousHash, next, audit }) {
+      transact(() => {
+        if (previousHash) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(previousHash);
+        if (next) db.prepare('INSERT INTO sessions VALUES (?,?,?,?)')
+          .run(next.hash, next.id, next.account, next.expiresAt);
+        appendEvent.run(audit.at, audit.sessionId, audit.event, audit.account, audit.entry,
+          audit.source, audit.network, null, null);
+      });
     },
     session(tokenHash, now) {
       return db.prepare('SELECT session_id AS id, account FROM sessions WHERE token_hash=? AND expires_at>?').get(tokenHash, now);
-    },
-    revokeSession(tokenHash) {
-      db.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash);
     },
     logAccess({ at, sessionId, event, account = null, entry = null, source = null, network = null }) {
       appendEvent.run(at, sessionId, event, account, entry, source, network, null, null);

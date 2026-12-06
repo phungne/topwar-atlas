@@ -7,7 +7,7 @@ export interface IPricingCore {
   readonly currencies: readonly string[];
   readonly denominations: readonly number[];
   readonly funtapPackages: ReadonlyMap<number, number>;
-  funtapCost: (denomination: number, unitPrice: string) => number | null;
+  funtapCost: (denomination: number, unitPrice: string) => BASE.TNullableNumber;
   isValidVisaPercent: (value: unknown) => boolean;
   rankOptions: (
     snapshot: IPriceSnapshot,

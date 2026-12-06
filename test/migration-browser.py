@@ -9,6 +9,7 @@ from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
 import os
+import re
 import sqlite3
 import subprocess
 
@@ -22,6 +23,7 @@ ADMIN_PASSWORD = "migration-smoke-only-credential"
 SERVER_SCRIPT = """
 import { readFile } from 'node:fs/promises';
 import { buildServer } from './backend/index.mjs';
+import { FX_ENDPOINTS } from './test/fixtures/fx-endpoints.mjs';
 
 const priceSource = JSON.parse(await readFile('./data/price_v2.json', 'utf8'));
 const currencies = Object.keys(priceSource.find(entry => entry.package === 235000).rate);
@@ -32,6 +34,7 @@ const fetcher = async () => ({
       .map(currency => ({ base: 'EUR', quote: currency, rate: 1 }))],
 });
 const app = await buildServer({
+  fxEndpoints: FX_ENDPOINTS,
   dbPath: process.env.SMOKE_DATABASE,
   clock: () => Date.parse('2026-12-04T20:00:00Z'),
   adminUser: process.env.SMOKE_USER,
@@ -212,12 +215,14 @@ def smoke(url):
         expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Save version")).to_have_count(0)
         with page.expect_response(lambda response: response.url.endswith("/gold.css")) as stylesheet:
-            page.locator('nav a[href="/gold"]').click()
+            page.locator('nav a[href^="/gold"]').click()
         assert stylesheet.value.ok
         assert "text/css" in stylesheet.value.headers["content-type"]
-        expect(page).to_have_url(f"{url}/gold")
-        expect(page.locator('nav a[href="/gold"]')).to_have_attribute("aria-current", "page")
-        expect(page.get_by_role("link", name="Price history", exact=True)).to_be_visible()
+        expect(page).to_have_url(re.compile(r"/gold\?.*currency=EUR"))
+        expect(page.locator('nav a[href^="/gold"]')).to_have_attribute("aria-current", "page")
+        expect(page.get_by_role("link", name="Price history", exact=True)).to_have_attribute(
+            "href", re.compile(r"currency=EUR")
+        )
         gold = page.frame_locator("main iframe")
         assert gold.locator("body").evaluate("(body) => getComputedStyle(body).backgroundColor") == "rgb(247, 248, 252)"
         expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
@@ -238,7 +243,7 @@ def smoke(url):
         page.go_back()
         expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         page.goto(f"{url}/gold")
-        expect(page.locator('nav a[href="/gold"]')).to_have_attribute("aria-current", "page")
+        expect(page.locator('nav a[href^="/gold"]')).to_have_attribute("aria-current", "page")
         expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         assert not page_errors, f"Browser raised errors: {page_errors}"

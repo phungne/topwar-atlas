@@ -2,7 +2,7 @@ export interface IChartSeries {
   id: string;
   label: string;
   color: string;
-  data: Array<number | null>;
+  data: Array<BASE.TNullableNumber>;
 }
 
 export interface ILineChartProps {

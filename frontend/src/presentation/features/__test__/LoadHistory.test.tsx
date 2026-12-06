@@ -1,13 +1,12 @@
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { loadHistoryUseCase } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase';
+import { useLoadHistory } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase.hooks';
+import {
+  QueryClient,
+  QueryClientProvider,
+} from '../../../application/usecases/queryRuntime';
 import type {
   IHistoryData,
   ITopupGateway,
@@ -47,7 +46,7 @@ describe('history query behavior', () => {
     );
     const { result, rerender } = renderHook(
       ({ range }: { range: THistoryRange }) =>
-        useQuery(loadHistoryUseCase(gateway, range, 'USD')),
+        useLoadHistory(gateway, range, 'USD'),
       { initialProps: { range: 'today' as THistoryRange }, wrapper },
     );
     await waitFor(() => expect(history).toHaveBeenCalledTimes(1));

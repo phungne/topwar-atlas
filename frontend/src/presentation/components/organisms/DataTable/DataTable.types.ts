@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 
-export interface IVirtualTableProps<T> {
+export interface IDataTableProps<T> {
   rows: T[];
-  headers: string[];
+  headers: NonNullable<BASE.TStringArray>;
   renderRow: (row: T) => ReactNode;
   getRowKey: (row: T) => string | number;
-  getRowClassName?: (row: T) => string | undefined;
+  getRowClassName?: (row: T) => BASE.TOptionalString;
   label: string;
   maxHeight?: number;
 }

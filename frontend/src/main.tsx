@@ -1,10 +1,13 @@
 import './styles.css';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import {
+  QueryClient,
+  QueryClientProvider,
+} from './application/usecases/queryRuntime';
 import {
   initialLocale,
   saveLocale,
@@ -23,7 +26,11 @@ const queryClient = new QueryClient({
 
 const bootstrap = async () => {
   const container = document.getElementById('root');
-  if (!container) throw new Error('Missing frontend root');
+
+  if (!container) {
+    throw new Error('Missing frontend root');
+  }
+
   const locale = initialLocale();
   const i18n = await initializeI18n(locale);
   saveLocale(resolveLocale(i18n.language));

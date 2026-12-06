@@ -1,12 +1,13 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { loadHistoryUseCase } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase';
+import { useLoadHistory } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase.hooks';
 import { HISTORY_RANGES } from '../../../domain/constants/routing';
 import { historyCore } from '../../../domain/cores/History/HistoryCore';
 import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
+import { DropDown } from '../../components/atoms/DropDown/DropDown';
 import { Panel } from '../../components/molecules/Panel/Panel';
 import { LineChart } from '../../components/organisms/LineChart/LineChart';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
@@ -31,7 +32,7 @@ export const History = ({ range, currency }: IHistoryProps) => {
   const navigate = useNavigate();
   const gateway = useGateway();
   const [selected, setSelected] = useState([131000, 235000, 529000]);
-  const query = useQuery(loadHistoryUseCase(gateway, range, currency));
+  const query = useLoadHistory(gateway, range, currency);
   const snapshots = query.data?.snapshots ?? [];
   const points = historyCore.buildTimeline(snapshots, query.data?.intervalMs);
   const lines = selected.map((denomination) => ({
@@ -167,7 +168,3 @@ export const History = ({ range, currency }: IHistoryProps) => {
     </div>
   );
 };
-
-import { useQuery } from '@tanstack/react-query';
-
-import { DropDown } from '../../components/atoms/DropDown/DropDown';

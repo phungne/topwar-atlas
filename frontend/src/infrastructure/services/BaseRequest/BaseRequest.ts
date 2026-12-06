@@ -35,7 +35,9 @@ export class BaseRequest {
         },
       };
     } catch (error) {
-      if (axios.isCancel(error)) throw error;
+      if (axios.isCancel(error)) {
+        throw error;
+      }
 
       if (error instanceof AxiosError) {
         const data = error.response?.data;
@@ -59,5 +61,5 @@ export class BaseRequest {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+const isRecord = (value: unknown): value is BASE.TRequiredObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value);

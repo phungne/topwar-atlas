@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
@@ -7,6 +6,10 @@ import { initReactI18next } from 'react-i18next';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { QUERY_KEYS } from '../../../application/constants/QueryKeys/QueryKeys.constants';
+import {
+  QueryClient,
+  QueryClientProvider,
+} from '../../../application/usecases/queryRuntime';
 import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import { RequestError } from '../../../domain/types/Request/Request';
 import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';

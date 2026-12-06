@@ -1,0 +1,1 @@
+export const LATEST_SNAPSHOT_STALE_MS = 60_000;

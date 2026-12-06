@@ -8,12 +8,14 @@ import type { ISaveCatalogParams } from './SaveCatalogUseCase.types';
 export const saveCatalogUseCase = (
   gateway: ITopupGateway,
   queryClient: QueryClient,
+  onSaved: () => void,
 ) =>
   mutationOptions({
     mutationFn: ({ catalog, etag }: ISaveCatalogParams) =>
       gateway.saveCatalog(catalog, etag),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.catalog });
+    onSuccess: async () => {
+      onSaved();
+      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.catalog });
     },
     onError: (error) => {
       expireSessionUseCase(queryClient, error);

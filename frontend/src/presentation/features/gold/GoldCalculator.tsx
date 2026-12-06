@@ -13,7 +13,10 @@ export const GoldCalculator = ({ title }: { title: string }) => {
       onLoad={({ currentTarget: frame }) => {
         observer.current?.disconnect();
         const content = frame.contentDocument?.querySelector('main');
-        if (!content) return;
+
+        if (!content) {
+          return;
+        }
 
         const resize = () => {
           frame.style.height = `${Math.ceil(content.getBoundingClientRect().height)}px`;

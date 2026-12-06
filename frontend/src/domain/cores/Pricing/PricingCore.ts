@@ -47,7 +47,10 @@ export class PricingCore implements IPricingCore {
     return result ? result.options : [];
   };
 
-  funtapCost = (denomination: number, unitPrice: string): number | null => {
+  funtapCost = (
+    denomination: number,
+    unitPrice: string,
+  ): BASE.TNullableNumber => {
     const tickets = this.funtapPackages.get(denomination);
 
     return this.validTicketPrice(unitPrice) && tickets !== undefined

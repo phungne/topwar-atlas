@@ -24,8 +24,11 @@ export const switchLocaleAtomically = async (
 
   try {
     await client.loadLanguages(locale);
-    if (!client.hasResourceBundle(locale, 'translation'))
+
+    if (!client.hasResourceBundle(locale, 'translation')) {
       throw new Error('Locale resource unavailable');
+    }
+
     await client.changeLanguage(locale);
   } catch (error) {
     await client.changeLanguage(previous);

@@ -1,14 +1,13 @@
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { QUERY_KEYS } from '../../../application/constants/QueryKeys/QueryKeys.constants';
-import { refreshPricesUseCase } from '../../../application/usecases/RefreshPricesUseCase/RefreshPricesUseCase';
+import {
+  QueryClient,
+  QueryClientProvider,
+} from '../../../application/usecases/queryRuntime';
+import { useRefreshPrices } from '../../../application/usecases/RefreshPricesUseCase/RefreshPricesUseCase.hooks';
 import type { ITopupGateway } from '../../../domain/types/Topup/Topup.types';
 
 describe('latest prices query', () => {
@@ -29,10 +28,7 @@ describe('latest prices query', () => {
     const wrapper = ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    const { result } = renderHook(
-      () => useQuery(refreshPricesUseCase(gateway)),
-      { wrapper },
-    );
+    const { result } = renderHook(() => useRefreshPrices(gateway), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual(snapshot));
     expect(latest).toHaveBeenCalledOnce();
     expect(client.getQueryData(QUERY_KEYS.latest)).toEqual(snapshot);

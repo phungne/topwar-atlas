@@ -14,6 +14,7 @@
     { "src": "^/index\\.html$", "dest": "/api/runtime?__atlas_route=/index.html" },
     { "src": "^/api/(?!runtime$)(.*)$", "dest": "/api/runtime?__atlas_route=/api/$1" },
     { "src": "^/(gold(?:-engine)?(?:\\.(?:mjs|css|html))?)$", "dest": "/api/runtime?__atlas_route=/$1" },
+    { "src": "^/engine\\.mjs$", "dest": "/api/runtime?__atlas_route=/engine.mjs" },
     { "handle": "filesystem" }
   ]
 }

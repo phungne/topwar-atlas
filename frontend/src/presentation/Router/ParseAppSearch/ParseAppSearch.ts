@@ -7,9 +7,7 @@ import {
 } from '../Router/Router.constants';
 import type { IAppSearch } from './ParseAppSearch.types';
 
-export const parseAppSearch = (
-  search: Record<string, unknown>,
-): IAppSearch => ({
+export const parseAppSearch = (search: BASE.TRequiredObject): IAppSearch => ({
   view:
     search.view === APP_VIEWS.HISTORY || search.view === APP_VIEWS.ADMIN
       ? search.view

@@ -3,4 +3,5 @@ import type { IVersionedCatalog } from '../../../../domain/types/Topup/Topup.typ
 export interface ICatalogEditorProps {
   catalog: IVersionedCatalog;
   onReload: () => void;
+  onSaved: (saved: boolean) => void;
 }

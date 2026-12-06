@@ -1,15 +1,16 @@
 export interface ICatalogPackage {
-  package: number;
-  rate: Record<string, number>;
+  package: BASE.TRequiredNumber;
+  rate: Record<BASE.TRequiredString, BASE.TRequiredNumber>;
 }
 
 export interface IDraftRate {
-  id: number;
-  code: string;
-  amount: string;
+  id: BASE.TRequiredNumber;
+  isBaseRate: BASE.TRequiredBoolean;
+  code: BASE.TRequiredString;
+  amount: BASE.TRequiredString;
 }
 
 export interface IDraftPackage {
-  denomination: number;
+  denomination: BASE.TRequiredNumber;
   rates: IDraftRate[];
 }

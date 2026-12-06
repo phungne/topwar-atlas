@@ -1,9 +1,8 @@
-const dayMs = 86_400_000;
+import { DAILY_FX_CADENCE_MS as dayMs, DAILY_FX_START_UTC_MS as captureStartUtcMs,
+  DAILY_FX_WINDOW_MS as captureWindowMs } from '../../public/engine.mjs';
 const periods = new Map([['today', 1], ['3d', 3], ['1w', 7], ['1m', 30]]);
 const bangkokOffsetMs = 7 * 3_600_000;
 const maxChartSamples = 360;
-const captureStartUtcMs = 20 * 3_600_000;
-const captureWindowMs = 3_600_000;
 
 const captureSlot = now => Math.floor((now - captureStartUtcMs) / dayMs) * dayMs + captureStartUtcMs;
 
@@ -42,7 +41,7 @@ export function createPricing({ store, estimate, validate, clock, intervalMs }) 
       const sampleMs = intervalMs * Math.max(1, Math.ceil((now - start + 1) / (intervalMs * maxChartSamples)));
       return {
         snapshots: await store.history(new Date(start).toISOString(), new Date(now).toISOString(), sampleMs),
-        intervalMs: sampleMs,
+        intervalMs: Math.max(dayMs, sampleMs),
       };
     },
     prices() {

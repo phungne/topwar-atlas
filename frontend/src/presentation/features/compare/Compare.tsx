@@ -1,30 +1,53 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
-import { refreshPricesUseCase } from '../../../application/usecases/RefreshPricesUseCase/RefreshPricesUseCase';
+import {
+  BENCHMARK_VND,
+  comparePaymentTotals,
+  isDailyFxSnapshotStale,
+} from '../../../../../public/engine.mjs';
+import { useRefreshPrices } from '../../../application/usecases/RefreshPricesUseCase/RefreshPricesUseCase.hooks';
 import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { DropDown } from '../../components/atoms/DropDown/DropDown';
 import { TextField } from '../../components/atoms/TextField/TextField';
 import { Panel } from '../../components/molecules/Panel/Panel';
-import { VirtualTable } from '../../components/organisms/VirtualTable/VirtualTable';
+import { DataTable } from '../../components/organisms/DataTable/DataTable';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
+import { formatNumber } from '../../utils/FormatNumber/formatNumber';
 import { requestError } from '../../utils/RequestError/RequestError';
 import type { ICompareRow } from './Compare.types';
 
 const pageSize = 8;
 
+const getRateDisplayState = (row: ICompareRow) => {
+  if (row.total === null) {
+    return 'unavailable';
+  }
+  if (row.stale) {
+    return 'stale';
+  }
+  if (row.id === 'Funtap' || row.rate === '—') {
+    return 'none';
+  }
+
+  return 'fresh';
+};
+
 export const Compare = () => {
   const { t, locale, money, number, percent, date } = useLocale();
   const gateway = useGateway();
-  const query = useQuery(refreshPricesUseCase(gateway));
-  const [packageVnd, setPackageVnd] = useState(235000);
+  const query = useRefreshPrices(gateway);
+  const [packageVnd, setPackageVnd] = useState(BENCHMARK_VND);
   const [visa, setVisa] = useState('5');
   const [ticket, setTicket] = useState('116');
   const [descending, setDescending] = useState(false);
   const [ratePage, setRatePage] = useState(0);
+  const snapshotStale = query.data
+    ? isDailyFxSnapshotStale(query.data.capturedAt, query.dataUpdatedAt)
+    : false;
   const visaValid = pricingCore.isValidVisaPercent(visa);
   const ticketValid = pricingCore.validTicketPrice(ticket);
   const funtap = pricingCore.funtapCost(packageVnd, ticket);
@@ -33,13 +56,26 @@ export const Compare = () => {
       ? pricingCore.rankOptions(query.data, packageVnd, visa)
       : [];
   const regionNames = new Intl.DisplayNames(locale, { type: 'region' });
+
+  const getFxStatus = (status: (typeof estimates)[number]['fxStatus']) => {
+    if (status === 'not-required') {
+      return 'noFx';
+    }
+    if (snapshotStale && status === 'fresh') {
+      return 'stale';
+    }
+
+    return status;
+  };
+
   const rows: ICompareRow[] = estimates.map((row) => ({
     id: row.currency,
     native: number.format(row.nativeAmount),
     total: row.estimateVnd,
     rate: row.vndPerUnit === null ? '—' : number.format(row.vndPerUnit),
-    status: row.fxStatus === 'not-required' ? t('noFx') : t(row.fxStatus),
-    stale: row.fxStatus === 'stale',
+    status: t(getFxStatus(row.fxStatus)),
+    stale:
+      row.fxStatus === 'stale' || (snapshotStale && row.fxStatus === 'fresh'),
     country:
       row.currency === 'EUR'
         ? t('euroArea')
@@ -49,7 +85,8 @@ export const Compare = () => {
         ? null
         : row.nativeAmount * row.vndPerUnit,
   }));
-  if (query.data && visaValid && funtap !== null)
+
+  if (query.data && visaValid && funtap !== null) {
     rows.push({
       id: 'Funtap',
       native: number.format(funtap),
@@ -60,16 +97,59 @@ export const Compare = () => {
       country: regionNames.of('VN') ?? 'VN',
       beforeFee: null,
     });
-  rows.sort(
-    (a, b) =>
-      Number(a.total === null) - Number(b.total === null) ||
-      ((a.total ?? 0) - (b.total ?? 0)) * (descending ? -1 : 1) ||
-      a.id.localeCompare(b.id),
+  }
+
+  rows.sort((a, b) =>
+    comparePaymentTotals(a.total, b.total, a.id, b.id, descending),
   );
   const pageCount = Math.ceil(rows.length / pageSize);
   const page = Math.min(ratePage, Math.max(0, pageCount - 1));
   const start = page * pageSize;
   const visibleRows = rows.slice(start, start + pageSize);
+  let snapshotStatus: BASE.TNullableString = null;
+
+  if (query.data) {
+    const capturedAt = date.format(new Date(query.data.capturedAt));
+    snapshotStatus = `${t('snapshot')}: ${capturedAt}`;
+  } else if (query.isFetching) {
+    snapshotStatus = t('loading');
+  }
+
+  const renderComparisonRow = (row: ICompareRow) => {
+    const difference =
+      row.total === null || funtap === null
+        ? null
+        : (row.total - funtap) / funtap;
+    const fee =
+      row.total === null || row.beforeFee === null
+        ? null
+        : row.total - row.beforeFee;
+
+    return (
+      <>
+        <th className="table-cell w-20" scope="row">
+          {row.id}
+        </th>
+        <td className="table-cell">{row.country}</td>
+        <td className="table-cell">{row.native}</td>
+        <td className="table-cell">
+          <strong>{formatNumber(row.total, money)}</strong>
+        </td>
+        <td className="table-cell">{formatNumber(difference, percent)}</td>
+        <td className="table-cell">{formatNumber(row.beforeFee, money)}</td>
+        <td className="table-cell">{formatNumber(fee, money)}</td>
+        <td className="table-cell">
+          <span
+            className="dashboard-status"
+            data-state={getRateDisplayState(row)}
+          >
+            {row.status}
+          </span>
+        </td>
+        <td className="table-cell">{row.rate}</td>
+      </>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -156,11 +236,7 @@ export const Compare = () => {
           className="text-sm text-slate-600"
           role="status"
         >
-          {query.data
-            ? `${t('snapshot')}: ${date.format(new Date(query.data.capturedAt))}`
-            : query.isFetching
-              ? t('loading')
-              : null}
+          {snapshotStatus}
         </div>
         {query.isError && (
           <Alert variant="error">
@@ -170,14 +246,15 @@ export const Compare = () => {
         {rows.length > 0 && (
           <>
             <div className="space-y-3 pb-4">
-              {estimates.some((row) => row.fxStatus === 'stale') && (
+              {(snapshotStale ||
+                estimates.some((row) => row.fxStatus === 'stale')) && (
                 <Alert variant="warning">{t('staleRates')}</Alert>
               )}
               {estimates.some((row) => row.fxStatus === 'unavailable') && (
                 <Alert variant="info">{t('unavailableRates')}</Alert>
               )}
             </div>
-            <VirtualTable
+            <DataTable
               getRowClassName={(row) =>
                 row.id === 'Funtap' ? 'dashboard-funtap-row' : undefined
               }
@@ -195,50 +272,7 @@ export const Compare = () => {
               ]}
               label={t('rates')}
               maxHeight={520}
-              renderRow={(row) => (
-                <>
-                  <th className="table-cell w-20" scope="row">
-                    {row.id}
-                  </th>
-                  <td className="table-cell">{row.country}</td>
-                  <td className="table-cell">{row.native}</td>
-                  <td className="table-cell">
-                    <strong>
-                      {row.total === null ? '—' : money.format(row.total)}
-                    </strong>
-                  </td>
-                  <td className="table-cell">
-                    {row.total === null || funtap === null
-                      ? '—'
-                      : percent.format((row.total - funtap) / funtap)}
-                  </td>
-                  <td className="table-cell">
-                    {row.beforeFee === null ? '—' : money.format(row.beforeFee)}
-                  </td>
-                  <td className="table-cell">
-                    {row.beforeFee === null || row.total === null
-                      ? '—'
-                      : money.format(row.total - row.beforeFee)}
-                  </td>
-                  <td className="table-cell">
-                    <span
-                      className="dashboard-status"
-                      data-state={
-                        row.total === null
-                          ? 'unavailable'
-                          : row.stale
-                            ? 'stale'
-                            : row.id === 'Funtap' || row.rate === '—'
-                              ? 'none'
-                              : 'fresh'
-                      }
-                    >
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="table-cell">{row.rate}</td>
-                </>
-              )}
+              renderRow={renderComparisonRow}
               rows={visibleRows}
             />
             <div className="dashboard-table-footer">
@@ -286,5 +320,3 @@ export const Compare = () => {
     </div>
   );
 };
-
-import { useQuery } from '@tanstack/react-query';

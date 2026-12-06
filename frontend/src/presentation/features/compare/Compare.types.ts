@@ -1,10 +1,10 @@
 export interface ICompareRow {
   id: string;
   native: string;
-  total: number | null;
+  total: BASE.TNullableNumber;
   rate: string;
   status: string;
   stale: boolean;
   country: string;
-  beforeFee: number | null;
+  beforeFee: BASE.TNullableNumber;
 }

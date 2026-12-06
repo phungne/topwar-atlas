@@ -1,3 +1,9 @@
+import {
+  BASE_CURRENCY,
+  INVALID_PRICE_FILE,
+  isCatalogRateAmount,
+  validatePrices,
+} from '../../../../../public/engine.mjs';
 import type {
   ICatalogPackage,
   IDraftPackage,
@@ -14,6 +20,7 @@ export class CatalogCore implements ICatalogCore {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([code, amount], id) => ({
           id,
+          isBaseRate: code === BASE_CURRENCY,
           code,
           amount: String(amount),
         })),
@@ -25,28 +32,38 @@ export class CatalogCore implements ICatalogCore {
     for (const pack of draft) {
       const rate: Record<string, number> = {};
 
-      if (!pack.rates.length) return null;
+      if (!pack.rates.length) {
+        return null;
+      }
 
       for (const row of pack.rates) {
         const amount = Number(row.amount);
 
-        if (!this.validRate(row) || Object.hasOwn(rate, row.code)) return null;
+        if (!this.validRate(row) || Object.hasOwn(rate, row.code)) {
+          return null;
+        }
+
         rate[row.code] = amount;
       }
-
-      if (
-        rate.VND !== pack.denomination ||
-        (pack.denomination === 235000 &&
-          pricingCore.currencies.some(
-            (currency) => !Object.hasOwn(rate, currency),
-          ))
-      )
-        return null;
 
       packages.push({ package: pack.denomination, rate });
     }
 
-    return packages;
+    try {
+      validatePrices(packages, pricingCore.currencies);
+
+      return packages;
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === INVALID_PRICE_FILE
+      ) {
+        return null;
+      }
+
+      throw error;
+    }
   };
 
   validRate = (row: IDraftRate): boolean => {
@@ -55,8 +72,7 @@ export class CatalogCore implements ICatalogCore {
     return (
       pricingCore.currencies.includes(row.code) &&
       Boolean(row.amount.trim()) &&
-      Number.isFinite(amount) &&
-      amount > 0
+      isCatalogRateAmount(amount)
     );
   };
 }

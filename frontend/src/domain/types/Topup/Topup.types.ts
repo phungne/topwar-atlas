@@ -6,12 +6,12 @@ export type THistoryRange = (typeof HISTORY_RANGES)[number];
 
 export interface IHistoryData {
   snapshots: IPriceSnapshot[];
-  intervalMs?: number;
+  intervalMs?: BASE.TNumber;
 }
 
 export interface IVersionedCatalog {
   packages: ICatalogPackage[];
-  etag: string;
+  etag: BASE.TRequiredString;
 }
 
 export interface ITopupGateway {

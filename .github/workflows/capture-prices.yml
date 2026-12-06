@@ -12,9 +12,13 @@ jobs:
     steps:
       - name: Request a price snapshot
         env:
-          ATLAS_ORIGIN: ${{ vars.ATLAS_PRODUCTION_URL || 'https://topwar-atlas.vercel.app' }}
+          ATLAS_ORIGIN: ${{ vars.ATLAS_PRODUCTION_URL }}
         run: |
           origin="${ATLAS_ORIGIN%/}"
+          if [[ ! "$origin" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "::error::ATLAS_PRODUCTION_URL must be an HTTPS origin"
+            exit 1
+          fi
           curl --fail --silent --show-error --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
           audience=$(jq -rn --arg value "$origin" '$value|@uri')
           token=$(curl --fail --silent --show-error --max-time 10 \

@@ -1,4 +1,8 @@
+export interface IResponseHeadersDTO {
+  etag?: BASE.TString;
+}
+
 export interface IRequestResult {
-  payload: unknown;
-  headers: Record<string, string | undefined>;
+  payload?: unknown;
+  headers?: IResponseHeadersDTO | null;
 }

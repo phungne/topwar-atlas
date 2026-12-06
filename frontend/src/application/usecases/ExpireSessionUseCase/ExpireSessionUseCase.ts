@@ -7,7 +7,10 @@ export const expireSessionUseCase = (
   queryClient: QueryClient,
   error: unknown,
 ): boolean => {
-  if (!(error instanceof RequestError) || error.status !== 401) return false;
+  if (!(error instanceof RequestError) || error.status !== 401) {
+    return false;
+  }
+
   queryClient.setQueryData(QUERY_KEYS.session, false);
   queryClient.removeQueries({ queryKey: QUERY_KEYS.catalog });
 

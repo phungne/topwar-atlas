@@ -1,13 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 
-import { checkSessionUseCase } from '../../../application/usecases/CheckSessionUseCase/CheckSessionUseCase';
-import { loadCatalogUseCase } from '../../../application/usecases/LoadCatalogUseCase/LoadCatalogUseCase';
-import { loginUseCase } from '../../../application/usecases/LogInUseCase/LogInUseCase';
-import { logoutUseCase } from '../../../application/usecases/LogOutUseCase/LogOutUseCase';
+import { useCheckSession } from '../../../application/usecases/CheckSessionUseCase/CheckSessionUseCase.hooks';
+import { useLoadCatalog } from '../../../application/usecases/LoadCatalogUseCase/LoadCatalogUseCase.hooks';
+import { useLogIn } from '../../../application/usecases/LogInUseCase/LogInUseCase.hooks';
+import { useLogOut } from '../../../application/usecases/LogOutUseCase/LogOutUseCase.hooks';
+import { HTTP_STATUS } from '../../../domain/constants/HttpStatus.constants';
 import { RequestError } from '../../../domain/types/Request/Request';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
+import { TextField } from '../../components/atoms/TextField/TextField';
 import { Panel } from '../../components/molecules/Panel/Panel';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
@@ -16,17 +17,16 @@ import { CatalogEditor } from './CatalogEditor/CatalogEditor';
 
 export const Admin = () => {
   const { t } = useLocale();
+  const [saved, setSaved] = useState(false);
   const gateway = useGateway();
-  const queryClient = useQueryClient();
-  const session = useQuery(checkSessionUseCase(gateway, queryClient));
-  const login = useMutation(loginUseCase(gateway, queryClient));
-  const logout = useMutation(logoutUseCase(gateway, queryClient));
-  const catalog = useQuery(
-    loadCatalogUseCase(gateway, session.data === true, queryClient),
-  );
+  const session = useCheckSession(gateway);
+  const login = useLogIn(gateway);
+  const logout = useLogOut(gateway);
+  const catalog = useLoadCatalog(gateway, session.data === true);
 
   const authenticate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setSaved(false);
     const values = new FormData(event.currentTarget);
     login.mutate({
       username: String(values.get('username') ?? ''),
@@ -39,7 +39,8 @@ export const Admin = () => {
   const conflict =
     error instanceof RequestError &&
     (error.status === 409 || error.status === 428);
-  const unauthorized = error instanceof RequestError && error.status === 401;
+  const unauthorized =
+    error instanceof RequestError && error.status === HTTP_STATUS.UNAUTHORIZED;
   const busy = login.isPending || logout.isPending;
 
   return (
@@ -69,7 +70,10 @@ export const Admin = () => {
                 disabled={busy}
                 variant="secondary"
                 onClick={() => {
-                  if (unauthorized) login.reset();
+                  if (unauthorized) {
+                    login.reset();
+                  }
+
                   void (session.isError
                     ? session.refetch()
                     : catalog.refetch());
@@ -90,7 +94,7 @@ export const Admin = () => {
           <form className="flex flex-col gap-4" onSubmit={authenticate}>
             <h2 className="text-xl font-bold">{t('login')}</h2>
             {login.error instanceof RequestError &&
-              login.error.status === 401 && (
+              login.error.status === HTTP_STATUS.UNAUTHORIZED && (
                 <Alert variant="error">{t('invalidLogin')}</Alert>
               )}
             <TextField
@@ -114,12 +118,14 @@ export const Admin = () => {
       )}
       {session.data === true && (
         <Panel className="p-4 sm:p-6">
+          {saved && <Alert variant="success">{t('saved')}</Alert>}
           {catalog.isPending && <p role="status">{t('loading')}</p>}
           {catalog.data && (
             <CatalogEditor
               key={catalog.data.etag}
               catalog={catalog.data}
               onReload={() => void catalog.refetch()}
+              onSaved={setSaved}
             />
           )}
         </Panel>
@@ -127,5 +133,3 @@ export const Admin = () => {
     </div>
   );
 };
-
-import { TextField } from '../../components/atoms/TextField/TextField';

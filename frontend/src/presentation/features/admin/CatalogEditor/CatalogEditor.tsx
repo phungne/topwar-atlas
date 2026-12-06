@@ -1,21 +1,27 @@
-import { type FormEvent, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useState } from 'react';
 
-import { saveCatalogUseCase } from '../../../../application/usecases/SaveCatalogUseCase/SaveCatalogUseCase';
+import { useSaveCatalog } from '../../../../application/usecases/SaveCatalogUseCase/SaveCatalogUseCase.hooks';
 import { catalogCore } from '../../../../domain/cores/Catalog/CatalogCore';
 import type { IDraftRate } from '../../../../domain/types/Catalog/Catalog.types';
 import { RequestError } from '../../../../domain/types/Request/Request';
 import { Alert } from '../../../components/atoms/Alert/Alert';
 import { Button } from '../../../components/atoms/Button/Button';
-import { VirtualTable } from '../../../components/organisms/VirtualTable/VirtualTable';
+import { DropDown } from '../../../components/atoms/DropDown/DropDown';
+import { TextField } from '../../../components/atoms/TextField/TextField';
+import { DataTable } from '../../../components/organisms/DataTable/DataTable';
 import { useGateway } from '../../../hooks/UseGateway/useGateway';
 import { useLocale } from '../../../hooks/UseLocale/useLocale';
 import { requestError } from '../../../utils/RequestError/RequestError';
 import type { ICatalogEditorProps } from './CatalogEditor.types';
 
-export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
+export const CatalogEditor = ({
+  catalog,
+  onReload,
+  onSaved,
+}: ICatalogEditorProps) => {
   const { t, money } = useLocale();
-  const queryClient = useQueryClient();
-  const save = useMutation(saveCatalogUseCase(useGateway(), queryClient));
+  const gateway = useGateway();
+  const save = useSaveCatalog(gateway, () => onSaved(true));
   const [draft, setDraft] = useState(() =>
     catalogCore.createDraft(catalog.packages),
   );
@@ -23,7 +29,6 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
     catalog.packages[0]?.package ?? 0,
   );
   const [invalid, setInvalid] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [field, setField] = useState<string>();
   const pack = draft.find((entry) => entry.denomination === selected);
   const conflict =
@@ -31,7 +36,7 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
     (save.error.status === 409 || save.error.status === 428);
 
   const updateRates = (update: (rates: IDraftRate[]) => IDraftRate[]) => {
-    setSaved(false);
+    onSaved(false);
     setInvalid(false);
     setDraft((previous) =>
       previous.map((entry) =>
@@ -56,20 +61,87 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
     event.preventDefault();
     const packages = catalogCore.validateDraft(draft);
     setInvalid(!packages);
-    setSaved(false);
-    if (!packages) return;
+    onSaved(false);
+
+    if (!packages) {
+      return;
+    }
+
+    setField(undefined);
     save.mutate(
       { catalog: packages, etag: catalog.etag },
       {
-        onSuccess: () => {
-          setSaved(true);
-          setField(undefined);
-          onReload();
-        },
         onError: (error) => {
-          if (error instanceof RequestError) setField(error.field);
+          if (error instanceof RequestError) {
+            setField(error.field);
+          }
         },
       },
+    );
+  };
+
+  const addCurrency = () => {
+    updateRates((rates) => [
+      ...rates,
+      {
+        id: Math.max(-1, ...rates.map((row) => row.id)) + 1,
+        isBaseRate: false,
+        code: '',
+        amount: '',
+      },
+    ]);
+  };
+
+  const selectPackage = (value: string) => setSelected(Number(value));
+
+  const renderRateRow = (rate: IDraftRate) => {
+    const changeCode = (
+      event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) => changeRate(rate.id, 'code', event.target.value);
+    const changeAmount = (
+      event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) => changeRate(rate.id, 'amount', event.target.value);
+    const removeRate = () =>
+      updateRates((rates) => rates.filter((item) => item.id !== rate.id));
+
+    return (
+      <>
+        <td className="table-cell">
+          <TextField
+            required
+            accessibleLabel={`${t('code')} ${rate.id + 1}`}
+            className="w-full"
+            disabled={save.isPending || rate.isBaseRate}
+            maxLength={3}
+            value={rate.code}
+            onChange={changeCode}
+          />
+        </td>
+        <td className="table-cell">
+          <TextField
+            required
+            accessibleLabel={`${t('price')} ${rate.code || rate.id + 1}`}
+            className="w-full"
+            disabled={save.isPending || rate.isBaseRate}
+            error={invalid && !catalogCore.validRate(rate)}
+            step="any"
+            type="number"
+            value={rate.amount}
+            onChange={changeAmount}
+          />
+        </td>
+        <td className="table-cell">
+          <Button
+            aria-label={`${t('remove')} ${rate.code || rate.id + 1}`}
+            disabled={save.isPending || rate.isBaseRate}
+            type="button"
+            variant="secondary"
+            onClick={removeRate}
+          >
+            {t('remove')}
+          </Button>
+        </td>
+      </>
     );
   };
 
@@ -90,7 +162,6 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
         </Alert>
       )}
       {invalid && <Alert variant="error">{t('invalidCatalog')}</Alert>}
-      {saved && <Alert variant="success">{t('saved')}</Alert>}
       {pack && (
         <>
           <DropDown
@@ -98,7 +169,7 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
             disabled={save.isPending}
             label={t('selectPackage')}
             value={selected}
-            onValueChange={(value) => setSelected(Number(value))}
+            onValueChange={selectPackage}
           >
             {draft.map((entry) => (
               <option key={entry.denomination} value={entry.denomination}>
@@ -107,57 +178,11 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
             ))}
           </DropDown>
           <p className="text-sm text-slate-600">{t('editNote')}</p>
-          <VirtualTable
+          <DataTable
             getRowKey={(rate) => rate.id}
             headers={[t('code'), t('price'), t('actions')]}
             label={t('adminTitle')}
-            renderRow={(rate) => (
-              <>
-                <td className="table-cell">
-                  <TextField
-                    required
-                    accessibleLabel={`${t('code')} ${rate.id + 1}`}
-                    className="w-full"
-                    disabled={save.isPending || rate.code === 'VND'}
-                    maxLength={3}
-                    value={rate.code}
-                    onChange={(event) =>
-                      changeRate(rate.id, 'code', event.target.value)
-                    }
-                  />
-                </td>
-                <td className="table-cell">
-                  <TextField
-                    required
-                    accessibleLabel={`${t('price')} ${rate.code || rate.id + 1}`}
-                    className="w-full"
-                    disabled={save.isPending || rate.code === 'VND'}
-                    error={invalid && !catalogCore.validRate(rate)}
-                    step="any"
-                    type="number"
-                    value={rate.amount}
-                    onChange={(event) =>
-                      changeRate(rate.id, 'amount', event.target.value)
-                    }
-                  />
-                </td>
-                <td className="table-cell">
-                  <Button
-                    aria-label={`${t('remove')} ${rate.code || rate.id + 1}`}
-                    disabled={save.isPending || rate.code === 'VND'}
-                    type="button"
-                    variant="secondary"
-                    onClick={() =>
-                      updateRates((rates) =>
-                        rates.filter((item) => item.id !== rate.id),
-                      )
-                    }
-                  >
-                    {t('remove')}
-                  </Button>
-                </td>
-              </>
-            )}
+            renderRow={renderRateRow}
             rows={pack.rates}
           />
           <div className="flex flex-wrap gap-3">
@@ -165,16 +190,7 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
               disabled={save.isPending}
               type="button"
               variant="secondary"
-              onClick={() =>
-                updateRates((rates) => [
-                  ...rates,
-                  {
-                    id: Math.max(-1, ...rates.map((row) => row.id)) + 1,
-                    code: '',
-                    amount: '',
-                  },
-                ])
-              }
+              onClick={addCurrency}
             >
               {t('addCurrency')}
             </Button>
@@ -187,8 +203,3 @@ export const CatalogEditor = ({ catalog, onReload }: ICatalogEditorProps) => {
     </form>
   );
 };
-
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-
-import { DropDown } from '../../../components/atoms/DropDown/DropDown';
-import { TextField } from '../../../components/atoms/TextField/TextField';
