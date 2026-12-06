@@ -37,5 +37,19 @@ jobs:
           # Debug: decode and display token claims (without exposing the actual token)
           echo "DEBUG: Token claims:"
           echo "$token" | cut -d. -f2 | base64 -d 2>/dev/null | jq . || echo "Could not decode token"
-          curl -fsS --max-time 70 --request POST \
-            --header "Authorization: Bearer $token" "$origin/api/jobs/capture"
+          
+          # Call capture endpoint and show full response
+          echo "DEBUG: Calling /api/jobs/capture endpoint..."
+          response=$(curl -fsS --max-time 70 --request POST \
+            --header "Authorization: Bearer $token" \
+            --write-out "\n%{http_code}" \
+            "$origin/api/jobs/capture" 2>&1)
+          http_code=$(echo "$response" | tail -1)
+          body=$(echo "$response" | head -n -1)
+          echo "DEBUG: HTTP Status: $http_code"
+          echo "DEBUG: Response body: $body"
+          
+          if [ "$http_code" != "200" ]; then
+            echo "::error::Capture endpoint returned $http_code"
+            exit 1
+          fi
