@@ -2,24 +2,20 @@
 
 The GitHub Actions workflow needs OIDC configuration to authenticate with your production API endpoint. Follow these steps:
 
-## Option 1: Via Vercel Dashboard
+## Required Environment Variables for Vercel Production
 
-1. Go to https://vercel.com/dashboard
-2. Select the **game-topup** project
-3. Go to **Settings** → **Environment Variables**
-4. Click **Add New** and add each of these (set to **Production** only):
+Add these 6 environment variables to your Vercel production deployment:
 
 ```
 GAME_TOPUP_OIDC_ISSUER=https://token.actions.githubusercontent.com
 GAME_TOPUP_OIDC_REPOSITORY=phungne/topwar-atlas
-GAME_TOPUP_OIDC_REPOSITORY_ID=787491825
+GAME_TOPUP_OIDC_REPOSITORY_ID=1484448892
 GAME_TOPUP_OIDC_REF=refs/heads/main
 GAME_TOPUP_OIDC_WORKFLOW_REF=phungne/topwar-atlas/.github/workflows/capture-prices.yml@refs/heads/main
 GAME_TOPUP_OIDC_EVENT=schedule,workflow_dispatch
 ```
 
-5. Click **Save**
-6. Redeploy your production branch to apply the changes
+**Important:** The repository ID must be exactly `1484448892` for the OIDC verification to pass.
 
 ## Option 2: Via Vercel CLI
 
