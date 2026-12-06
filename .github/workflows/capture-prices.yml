@@ -3,6 +3,7 @@ on:
   schedule:
     # 03:00 Asia/Ho_Chi_Minh on the following calendar day.
     - cron: "0 20 * * *"
+  workflow_dispatch:
 permissions:
   id-token: write
 jobs:
