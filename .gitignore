@@ -9,3 +9,6 @@ frontend/dist/
 test/.migration-browser.sqlite*
 data/*.sqlite*
 docs/
+update-vercel-env.sh
+.vercel
+DEPLOYMENT-GUIDE.md

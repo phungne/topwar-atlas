@@ -62,6 +62,7 @@ export default async function handler(req, res) {
   if (capture && req.method !== 'POST') return response(res, 405, { error: { code: 'METHOD_NOT_ALLOWED' } });
   try {
     if (capture && !(await canCapture(req))) return response(res, 401, { error: { code: 'AUTH_REQUIRED' } });
+    // /api/session should be accessible without OIDC auth for health checks
     runtime ??= initialize().catch(error => { runtime = undefined; throw error; });
     const app = await runtime;
     if (capture) {

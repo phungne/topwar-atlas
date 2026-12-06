@@ -1,0 +1,248 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                 GAME TOPUP - DEPLOYMENT CONFIGURATION COMPLETE            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+📌 STATUS SUMMARY
+═══════════════════════════════════════════════════════════════════════════
+
+✅ CODE DEPLOYMENT
+   Commit: eb48efe
+   Message: feat(game-topup): complete dashboard refactor with DataTable and runtime hooks
+   Branch: main (pushed to origin)
+   Files Changed: 83 (modified/added)
+   
+✅ CONFIGURATION FILES CREATED
+   .env.local ..................... Local environment variables (NOT committed)
+   update-vercel-env.sh ........... Automation script for Vercel setup
+   DEPLOYMENT-GUIDE.md ............ Complete setup instructions
+   ENV-CONFIG-SUMMARY.txt ........ This file
+
+═══════════════════════════════════════════════════════════════════════════
+
+📋 ENVIRONMENT VARIABLES STATUS
+═══════════════════════════════════════════════════════════════════════════
+
+GROUP 1: GITHUB OIDC CONFIGURATION ✅ READY
+─────────────────────────────────────
+  ✅ GAME_TOPUP_OIDC_ISSUER
+  ✅ GAME_TOPUP_OIDC_REPOSITORY
+  ✅ GAME_TOPUP_OIDC_REPOSITORY_ID
+  ✅ GAME_TOPUP_OIDC_REF
+  ✅ GAME_TOPUP_OIDC_WORKFLOW_REF
+  ✅ GAME_TOPUP_OIDC_EVENT
+  
+  Auto-extracted from: git commit 9330d49
+  Purpose: GitHub Actions JWT verification for price capture
+  Schedule: Daily at 03:00 Asia/Ho_Chi_Minh time
+
+GROUP 2: FX ENDPOINTS ✅ READY
+────────────────────────────
+  ✅ GAME_TOPUP_FX_FRANKFURTER_URL
+     → https://api.frankfurter.dev/v2/rates?base=EUR&quotes=${symbols}
+  
+  ✅ GAME_TOPUP_FX_OPEN_EXCHANGE_RATE_URL
+     → https://open.er-api.com/v6/latest/EUR
+  
+  ✅ GAME_TOPUP_FX_ECB_URL
+     → https://data-api.ecb.europa.eu/service/data/EXR/D.USD+VND.EUR.SP00.A?format=jsondata&lastNObservations=5
+  
+  Auto-extracted from: legacy-http.mjs and runtime-config.mjs
+  Purpose: Foreign exchange rate providers for pricing
+
+GROUP 3: DATABASE (TURSO) ⚠️  PENDING
+─────────────────────────────────
+  ⚠️  TURSO_DATABASE_URL ................. Requires Turso credentials
+  ⚠️  TURSO_AUTH_TOKEN ................... Requires Turso credentials
+  
+  Action Required:
+  1. Create account at https://turso.tech/
+  2. Create database
+  3. Copy DATABASE_URL and AUTH_TOKEN
+  4. Add to .env.local
+
+GROUP 4: ADMIN CREDENTIALS ⚠️  PENDING
+──────────────────────────────────
+  ⚠️  GAME_TOPUP_ADMIN_USER ............. Define username
+  ⚠️  GAME_TOPUP_ADMIN_PASSWORD ......... Define password
+  
+  Action Required:
+  1. Set admin username in .env.local
+  2. Set admin password in .env.local
+
+GROUP 5: PRODUCTION ORIGIN 🟡 OPTIONAL
+─────────────────────────────────────
+  🟡 GAME_TOPUP_ORIGIN .................. Vercel auto-detects if not set
+  
+  Default: https://topwar-atlas.vercel.app
+
+═══════════════════════════════════════════════════════════════════════════
+
+🚀 NEXT STEPS
+═══════════════════════════════════════════════════════════════════════════
+
+1️⃣  FILL IN MISSING CREDENTIALS
+    Edit: .env.local
+    Add:  TURSO_DATABASE_URL
+          TURSO_AUTH_TOKEN
+          GAME_TOPUP_ADMIN_USER
+          GAME_TOPUP_ADMIN_PASSWORD
+
+2️⃣  AUTHENTICATE WITH VERCEL
+    Run: vercel login
+    Verify: vercel whoami
+
+3️⃣  UPDATE VERCEL ENVIRONMENT
+    Run: ./update-vercel-env.sh
+    
+    This script will:
+    • Load all variables from .env.local
+    • Remove old values on Vercel
+    • Add all new variables to production
+    • Display confirmation
+
+4️⃣  VERIFY ON VERCEL
+    Run: vercel env ls --environment production
+    Or visit: https://vercel.com/bean-group/topwar-atlas/settings/environment-variables
+
+5️⃣  DEPLOY TO PRODUCTION
+    Run: vercel --prod
+    Or: Push to main (auto-deployment)
+
+═══════════════════════════════════════════════════════════════════════════
+
+📂 FILES LOCATION
+═══════════════════════════════════════════════════════════════════════════
+
+Project Root:
+  /Users/phungnc/Documents/bean-group/ai-sdlc/projects/game-topup/
+
+Configuration Files:
+  ✓ .env.local ........................... Local config (auto-ignored by git)
+  ✓ update-vercel-env.sh ................ Automation script (executable)
+  ✓ DEPLOYMENT-GUIDE.md ................. Complete guide
+  ✓ ENV-CONFIG-SUMMARY.txt ............. This summary
+
+Runtime Configuration:
+  → backend/runtime-config.mjs ......... Env variable validation
+  → backend/index.mjs .................. Server initialization
+  → api/runtime.mjs .................... Vercel serverless function
+  
+Deployment Configuration:
+  → vercel.json ........................ Vercel build & deployment config
+  → .github/workflows/capture-prices.yml  GitHub Actions schedule
+  → package.json ....................... Dependencies
+
+═══════════════════════════════════════════════════════════════════════════
+
+⚙️  CONFIGURATION VALIDATION
+═══════════════════════════════════════════════════════════════════════════
+
+Before deploying, ensure:
+
+✓ TURSO: Both URL and TOKEN provided
+✓ Origin: HTTPS protocol only (no http://)
+✓ FX URLs: All use HTTPS protocol
+✓ OIDC: All 6 fields must be non-empty
+✓ Admin: Both username and password set
+✓ .env.local: NOT committed to git
+
+═══════════════════════════════════════════════════════════════════════════
+
+📚 GIT HISTORY (Auto-extracted)
+═══════════════════════════════════════════════════════════════════════════
+
+eb48efe ✅ CURRENT
+  feat(game-topup): complete dashboard refactor with DataTable and runtime hooks
+  83 files changed | Pushed to origin/main
+
+18d367f ✓ PREVIOUS
+  feat(game-topup): release dashboard and daily FX capture
+  FX endpoints and capture workflow
+
+9330d49 ✓ OIDC SETUP
+  fix: activate production pricing with GitHub OIDC
+  OIDC configuration extracted from this commit
+
+dc6dc51 ✓ FOUNDATION
+  feat: prepare Topwar Atlas for Vercel and Turso
+  Initial Vercel & Turso setup
+
+═══════════════════════════════════════════════════════════════════════════
+
+🔒 SECURITY NOTES
+═══════════════════════════════════════════════════════════════════════════
+
+1. Never commit .env.local
+   - Already in .gitignore (verified)
+   
+2. Credentials are stored locally only
+   - Use update-vercel-env.sh to push to Vercel
+   - Only the script reads .env.local
+   
+3. Vercel stores production values securely
+   - Visit Vercel dashboard to verify
+   - Use `vercel env ls` to list (shows keys only, not values)
+   
+4. GitHub Actions uses OIDC
+   - No secrets needed in repo
+   - JWT tokens verify runner identity
+   
+5. Never share .env.local or passwords
+   - Each developer should have their own copy
+   - Rotate credentials regularly
+
+═══════════════════════════════════════════════════════════════════════════
+
+✨ QUICK REFERENCE
+═══════════════════════════════════════════════════════════════════════════
+
+View configuration:
+  cat .env.local
+
+Edit configuration:
+  nano .env.local
+  # or use your editor
+
+Update Vercel:
+  ./update-vercel-env.sh
+
+Verify Vercel setup:
+  vercel env ls --environment production
+
+Deploy:
+  vercel --prod
+
+Check deployment status:
+  vercel logs --tail
+
+Revert environment:
+  vercel env rm VARIABLE_NAME --yes --environment production
+
+═══════════════════════════════════════════════════════════════════════════
+
+📞 TROUBLESHOOTING
+═══════════════════════════════════════════════════════════════════════════
+
+Issue: Script says "not logged in"
+Fix:   vercel login
+
+Issue: Deployment fails
+Fix:   vercel logs --tail
+       Check for missing TURSO_DATABASE_URL or TURSO_AUTH_TOKEN
+
+Issue: GitHub Actions capture not working
+Fix:   1. Set ATLAS_PRODUCTION_URL in repo Variables (GitHub)
+       2. Verify OIDC configuration in Vercel env
+       3. Check workflow permissions (id-token: write)
+
+Issue: Can't update environment variable
+Fix:   vercel env rm VARIABLE --yes --environment production
+       Then run: ./update-vercel-env.sh
+
+═══════════════════════════════════════════════════════════════════════════
+
+Generated: 2026-12-06 12:04 UTC+7
+Status: ✅ Code deployed | ⏳ Env setup in progress
+Next: Fill credentials in .env.local and run ./update-vercel-env.sh
+
+═══════════════════════════════════════════════════════════════════════════
