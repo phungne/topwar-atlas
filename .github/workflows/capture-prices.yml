@@ -15,19 +15,16 @@ jobs:
         env:
           ATLAS_ORIGIN: ${{ vars.ATLAS_PRODUCTION_URL }}
         run: |
-          echo "DEBUG: ATLAS_PRODUCTION_URL variable value: '$ATLAS_ORIGIN'"
           origin="${ATLAS_ORIGIN%/}"
-          echo "DEBUG: After removing trailing slash: '$origin'"
           if [[ ! "$origin" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]; then
             echo "::error::ATLAS_PRODUCTION_URL must be an HTTPS origin"
             exit 1
           fi
-          echo "DEBUG: Testing DNS resolution..."
-          host "$(echo "$origin" | sed 's|https://||' | cut -d/ -f1)" || echo "DNS lookup failed"
-          echo "DEBUG: Testing basic HTTPS connectivity..."
-          curl -v --max-time 5 "$origin" 2>&1 | head -20 || true
-          echo "DEBUG: Testing /api/session endpoint..."
-          curl -v --fail --show-error --max-time 10 "$origin/api/session" 2>&1 | head -40 || true
-          echo "DEBUG: Detailed curl attempt..."
-          curl --fail --silent --show-error --retry 2 --retry-delay 2 --max-time 10 -v "$origin/api/session" 2>&1 | tail -30
-          
+          curl --fail --silent --show-error --retry 12 --retry-delay 8 --max-time 10 "$origin/api/session" >/dev/null
+          audience=$(jq -rn --arg value "$origin" '$value|@uri')
+          token=$(curl --fail --silent --show-error --max-time 10 \
+            --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" | jq -er .value)
+          echo "::add-mask::$token"
+          curl --fail --silent --show-error --max-time 70 --request POST \
+            --header "Authorization: Bearer $token" "$origin/api/jobs/capture"
