@@ -34,5 +34,8 @@ jobs:
             exit 1
           }
           echo "::add-mask::$token"
+          # Debug: decode and display token claims (without exposing the actual token)
+          echo "DEBUG: Token claims:"
+          echo "$token" | cut -d. -f2 | base64 -d 2>/dev/null | jq . || echo "Could not decode token"
           curl -fsS --max-time 70 --request POST \
             --header "Authorization: Bearer $token" "$origin/api/jobs/capture"
