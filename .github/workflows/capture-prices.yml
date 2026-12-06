@@ -15,7 +15,9 @@ jobs:
         env:
           ATLAS_ORIGIN: ${{ vars.ATLAS_PRODUCTION_URL }}
         run: |
+          echo "DEBUG: ATLAS_PRODUCTION_URL variable value: '$ATLAS_ORIGIN'"
           origin="${ATLAS_ORIGIN%/}"
+          echo "DEBUG: After removing trailing slash: '$origin'"
           if [[ ! "$origin" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]; then
             echo "::error::ATLAS_PRODUCTION_URL must be an HTTPS origin"
             exit 1
