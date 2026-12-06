@@ -425,56 +425,85 @@ const local = {
   },
 };
 
+export const sharedTypeScriptConfig = {
+  files: ['**/*.{ts,tsx}'],
+  languageOptions: {
+    parserOptions: { projectService: true },
+  },
+  plugins: {
+    'eslint-comments': eslintComments,
+    local,
+    react,
+    'simple-import-sort': simpleImportSort,
+  },
+  rules: {
+    'local/imports-first': 'error',
+    curly: ['error', 'all'],
+    '@typescript-eslint/ban-ts-comment': [
+      'error',
+      {
+        'ts-check': true,
+        'ts-expect-error': true,
+        'ts-ignore': true,
+        'ts-nocheck': true,
+      },
+    ],
+    '@typescript-eslint/consistent-type-imports': 'error',
+    '@typescript-eslint/naming-convention': [
+      'error',
+      {
+        selector: 'interface',
+        format: ['PascalCase'],
+        custom: { regex: '^(I[A-Z]|Register$)', match: true },
+      },
+      {
+        selector: 'typeAlias',
+        format: ['PascalCase'],
+        custom: { regex: '^T[A-Z]', match: true },
+      },
+    ],
+    '@typescript-eslint/no-explicit-any': 'error',
+    '@typescript-eslint/no-non-null-assertion': 'error',
+    'eslint-comments/no-unlimited-disable': 'error',
+    'eslint-comments/no-unused-disable': 'error',
+    'eslint-comments/no-use': 'error',
+    'padding-line-between-statements': [
+      'error',
+      { blankLine: 'always', next: 'block-like', prev: '*' },
+      { blankLine: 'always', next: 'return', prev: '*' },
+      { blankLine: 'always', next: '*', prev: 'block-like' },
+      {
+        blankLine: 'any',
+        next: ['block-like', 'return'],
+        prev: ['block-like', 'return'],
+      },
+    ],
+    'simple-import-sort/exports': 'error',
+    'simple-import-sort/imports': 'error',
+  },
+};
+
 export default tseslint.config(
   { ignores: ['dist', 'coverage', 'src/routeTree.gen.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  sharedTypeScriptConfig,
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       globals: globals.browser,
-      parserOptions: { projectService: true },
     },
     plugins: {
       'check-file': checkFile,
-      'eslint-comments': eslintComments,
       local,
       react,
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
-      'simple-import-sort': simpleImportSort,
     },
     settings: { react: { version: 'detect' } },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      'local/imports-first': 'error',
       'local/named-render-callbacks': 'error',
-      curly: ['error', 'all'],
-      '@typescript-eslint/ban-ts-comment': [
-        'error',
-        {
-          'ts-check': true,
-          'ts-expect-error': true,
-          'ts-ignore': true,
-          'ts-nocheck': true,
-        },
-      ],
-      '@typescript-eslint/consistent-type-imports': 'error',
-      '@typescript-eslint/naming-convention': [
-        'error',
-        {
-          selector: 'interface',
-          format: ['PascalCase'],
-          custom: { regex: '^(I[A-Z]|Register$)', match: true },
-        },
-        {
-          selector: 'typeAlias',
-          format: ['PascalCase'],
-          custom: { regex: '^T[A-Z]', match: true },
-        },
-      ],
-      '@typescript-eslint/no-explicit-any': 'error',
-      '@typescript-eslint/no-non-null-assertion': 'error',
       'check-file/filename-naming-convention': [
         'error',
         {
@@ -483,9 +512,6 @@ export default tseslint.config(
         },
         { ignoreMiddleExtensions: true },
       ],
-      'eslint-comments/no-unlimited-disable': 'error',
-      'eslint-comments/no-unused-disable': 'error',
-      'eslint-comments/no-use': 'error',
       'no-restricted-imports': [
         'error',
         {
@@ -503,17 +529,6 @@ export default tseslint.config(
                 'Presentation cannot import infrastructure services directly.',
             },
           ],
-        },
-      ],
-      'padding-line-between-statements': [
-        'error',
-        { blankLine: 'always', next: 'block-like', prev: '*' },
-        { blankLine: 'always', next: 'return', prev: '*' },
-        { blankLine: 'always', next: '*', prev: 'block-like' },
-        {
-          blankLine: 'any',
-          next: ['block-like', 'return'],
-          prev: ['block-like', 'return'],
         },
       ],
       'react-refresh/only-export-components': [
@@ -536,8 +551,6 @@ export default tseslint.config(
           shorthandFirst: true,
         },
       ],
-      'simple-import-sort/exports': 'error',
-      'simple-import-sort/imports': 'error',
     },
   },
   {

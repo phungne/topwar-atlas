@@ -4,17 +4,29 @@
   "buildCommand": "pnpm build",
   "outputDirectory": "frontend/dist",
   "functions": {
-    "api/runtime.mjs": {
+    "api/runtime.ts": {
       "includeFiles": "{data/**,public/**,frontend/dist/index.html}",
       "maxDuration": 60
     }
   },
   "routes": [
     { "src": "^/$", "dest": "/api/runtime?__atlas_route=/" },
-    { "src": "^/index\\.html$", "dest": "/api/runtime?__atlas_route=/index.html" },
-    { "src": "^/api/(?!runtime$)(.*)$", "dest": "/api/runtime?__atlas_route=/api/$1" },
-    { "src": "^/(gold(?:-engine)?(?:\\.(?:mjs|css|html))?)$", "dest": "/api/runtime?__atlas_route=/$1" },
-    { "src": "^/engine\\.mjs$", "dest": "/api/runtime?__atlas_route=/engine.mjs" },
+    {
+      "src": "^/index\\.html$",
+      "dest": "/api/runtime?__atlas_route=/index.html"
+    },
+    {
+      "src": "^/api/(?!runtime$)(.*)$",
+      "dest": "/api/runtime?__atlas_route=/api/$1"
+    },
+    {
+      "src": "^/(gold(?:-engine)?(?:\\.(?:mjs|css|html))?)$",
+      "dest": "/api/runtime?__atlas_route=/$1"
+    },
+    {
+      "src": "^/engine\\.mjs$",
+      "dest": "/api/runtime?__atlas_route=/engine.mjs"
+    },
     { "handle": "filesystem" }
   ]
 }

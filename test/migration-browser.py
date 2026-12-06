@@ -22,8 +22,8 @@ ADMIN_USER = "smoke-admin"
 ADMIN_PASSWORD = "migration-smoke-only-credential"
 SERVER_SCRIPT = """
 import { readFile } from 'node:fs/promises';
-import { buildServer } from './backend/index.mjs';
-import { FX_ENDPOINTS } from './test/fixtures/fx-endpoints.mjs';
+import { buildServer } from './backend/index.ts';
+import { FX_ENDPOINTS } from './test/fixtures/fx-endpoints.ts';
 
 const priceSource = JSON.parse(await readFile('./data/price_v2.json', 'utf8'));
 const currencies = Object.keys(priceSource.find(entry => entry.package === 235000).rate);
@@ -53,7 +53,7 @@ def migration_server():
     database.unlink(missing_ok=True)
     try:
         process = subprocess.Popen(
-            ["node", "--input-type=module", "-e", SERVER_SCRIPT],
+            ["node", "--import", "tsx", "--input-type=module", "-e", SERVER_SCRIPT],
             cwd=ROOT,
             env={**os.environ, "SMOKE_DATABASE": str(database),
                  "SMOKE_USER": ADMIN_USER, "SMOKE_PASSWORD": ADMIN_PASSWORD},

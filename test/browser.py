@@ -88,8 +88,8 @@ def native_amount(page, currency):
 
 server = subprocess.Popen(
     [
-        "node", "--input-type=module", "-e",
-        "import { createServer } from './server.mjs'; createServer().listen(3101, '127.0.0.1');",
+        "node", "--import", "tsx", "--input-type=module", "-e",
+        "import { createServer } from './server.ts'; createServer().listen(3101, '127.0.0.1');",
     ],
     cwd=ROOT,
 )
