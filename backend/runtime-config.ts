@@ -1,7 +1,10 @@
+import { timingSafeEqual } from 'node:crypto';
+
 export const RUNTIME_ERROR = Object.freeze({
   DATABASE_CONFIGURATION_REQUIRED: 'DATABASE_CONFIGURATION_REQUIRED',
   HTTPS_ORIGIN_REQUIRED: 'HTTPS_ORIGIN_REQUIRED',
-  OIDC_CONFIGURATION_REQUIRED: 'OIDC_CONFIGURATION_REQUIRED',
+  CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED:
+    'CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED',
 });
 
 export const RUNTIME_FAILED_EVENT = 'game_topup_runtime_failed';
@@ -58,39 +61,33 @@ export function readProductionOrigin(env: NodeJS.ProcessEnv) {
   return url.origin;
 }
 
-export function readCaptureTrust(env: NodeJS.ProcessEnv) {
-  const issuer = env.GAME_TOPUP_OIDC_ISSUER;
-  const issuerUrl = URL.parse(issuer ?? '');
-  // Parse event_name as comma-separated list to support both 'schedule' and 'workflow_dispatch'
-  const allowedEvents = (env.GAME_TOPUP_OIDC_EVENT || '')
-    .split(',')
-    .map((e) => e.trim())
-    .filter(Boolean);
+export function readCaptureBasicToken(env: NodeJS.ProcessEnv) {
+  const token = env.GAME_TOPUP_CAPTURE_BASIC_TOKEN;
 
-  // Required configuration values
-  const requiredValues = {
-    repository_id: env.GAME_TOPUP_OIDC_REPOSITORY_ID,
-    repository: env.GAME_TOPUP_OIDC_REPOSITORY,
-    ref: env.GAME_TOPUP_OIDC_REF,
-    workflow_ref: env.GAME_TOPUP_OIDC_WORKFLOW_REF,
-  };
+  if (!token?.trim() || token !== token.trim()) {
+    throw configurationError(
+      RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED,
+    );
+  }
+  return token;
+}
 
-  // Validate all required fields
-  if (
-    issuerUrl?.protocol !== 'https:' ||
-    issuer !== issuerUrl.origin ||
-    Object.values(requiredValues).some(
-      (value) => !value?.trim() || value !== value.trim(),
-    ) ||
-    !allowedEvents.length
-  ) {
-    throw configurationError(RUNTIME_ERROR.OIDC_CONFIGURATION_REQUIRED);
+export function captureBasicHeaderMatches(
+  authorization: string | undefined,
+  env: NodeJS.ProcessEnv,
+) {
+  const token = readCaptureBasicToken(env);
+  const match = /^Basic ([A-Za-z0-9+/]+={0,2})$/.exec(authorization ?? '');
+
+  if (!match?.[1]) {
+    return false;
   }
 
-  return {
-    issuer,
-    claims: requiredValues,
-    allowedEvents,
-    jwksUrl: new URL('/.well-known/jwks', issuerUrl),
-  };
+  const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+  const expected = Buffer.from(`capture:${token}`, 'utf8');
+  const supplied = Buffer.from(decoded, 'utf8');
+
+  return (
+    supplied.length === expected.length && timingSafeEqual(supplied, expected)
+  );
 }

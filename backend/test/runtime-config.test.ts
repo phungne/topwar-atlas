@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  readCaptureTrust,
+  captureBasicHeaderMatches,
+  readCaptureBasicToken,
   readFxEndpoints,
   readProductionOrigin,
   RUNTIME_ERROR,
@@ -31,27 +32,38 @@ test('production origin comes from explicit or platform configuration', () => {
   }
 });
 
-test('capture trust requires an HTTPS issuer and all exact deployment claims', () => {
-  const env = {
-    GAME_TOPUP_OIDC_ISSUER: 'https://issuer.example',
-    GAME_TOPUP_OIDC_REPOSITORY_ID: '123',
-    GAME_TOPUP_OIDC_REPOSITORY: 'owner/repo',
-    GAME_TOPUP_OIDC_REF: 'refs/heads/main',
-    GAME_TOPUP_OIDC_WORKFLOW_REF:
-      'owner/repo/.github/workflows/capture.yml@refs/heads/main',
-    GAME_TOPUP_OIDC_EVENT: 'schedule',
-  };
+test('capture Basic token requires a nonblank deployment secret', () => {
   assert.equal(
-    readCaptureTrust(env).jwksUrl.href,
-    'https://issuer.example/.well-known/jwks',
+    readCaptureBasicToken({ GAME_TOPUP_CAPTURE_BASIC_TOKEN: 'secret-token' }),
+    'secret-token',
   );
-  assert.equal(readCaptureTrust(env).claims.repository_id, '123');
+  assert.throws(
+    () =>
+      readCaptureBasicToken({ GAME_TOPUP_CAPTURE_BASIC_TOKEN: '  secret  ' }),
+    { code: RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED },
+  );
+  assert.throws(() => readCaptureBasicToken({}), {
+    code: RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED,
+  });
+});
 
-  for (const name of Object.keys(env)) {
-    assert.throws(() => readCaptureTrust({ ...env, [name]: '' }), {
-      code: RUNTIME_ERROR.OIDC_CONFIGURATION_REQUIRED,
-    });
-  }
+test('capture Basic authorization accepts only the configured token', () => {
+  const env = { GAME_TOPUP_CAPTURE_BASIC_TOKEN: 'secret-token' };
+  const valid = Buffer.from('capture:secret-token').toString('base64');
+
+  assert.equal(captureBasicHeaderMatches(`Basic ${valid}`, env), true);
+  assert.equal(captureBasicHeaderMatches(undefined, env), false);
+  assert.throws(
+    () => captureBasicHeaderMatches(undefined, {}),
+    { code: RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED },
+  );
+  assert.equal(
+    captureBasicHeaderMatches(
+      `Basic ${Buffer.from('capture:wrong').toString('base64')}`,
+      env,
+    ),
+    false,
+  );
 });
 
 test('FX endpoints are supplied by env and reject unsafe URL forms', () => {

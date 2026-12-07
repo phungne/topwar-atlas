@@ -266,11 +266,12 @@ mặc định trong `vercel.json`. Thiết lập các biến Production trong da
 - `GAME_TOPUP_ORIGIN` tùy chọn nếu dùng domain khác URL production của Vercel.
 - `GAME_TOPUP_ADMIN_USER` và `GAME_TOPUP_ADMIN_PASSWORD` để bật quản trị.
 
-Workflow **Capture prices** dùng GitHub Actions OIDC. Endpoint chỉ xác thực
-token ngắn hạn của workflow được chỉ định trên nhánh `main` của repo này.
-Đặt repository variable `ATLAS_PRODUCTION_URL` nếu đổi domain và chạy
-workflow thủ công để seed nếu cần. Workflow chạy mỗi giờ nhưng GitHub có thể
-trì hoãn theo tải.
+Workflow **Capture prices** dùng GitHub Actions secret `ATLAS_CAPTURE_BASIC_TOKEN`.
+Thiết lập cùng giá trị trong Vercel production là `GAME_TOPUP_CAPTURE_BASIC_TOKEN`.
+Endpoint `POST /api/jobs/capture` chỉ chấp nhận HTTP Basic token này và không công khai
+cho người dùng phía ngoài. Đặt repository variable `ATLAS_PRODUCTION_URL` nếu đổi
+domain và chạy workflow thủ công để seed nếu cần. Workflow chạy mỗi giờ nhưng GitHub
+có thể trì hoãn theo tải.
 
 Backend tự tạo schema và nhập bảng giá ban đầu khi Turso còn trống.
 Mặc định của chế độ local vẫn là SQLite dạng file.

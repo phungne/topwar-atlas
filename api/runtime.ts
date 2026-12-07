@@ -1,25 +1,21 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-
 import { openTursoStore } from '../backend/adapters/turso.js';
 import { buildServer } from '../backend/index.js';
 import {
+  captureBasicHeaderMatches,
   configurationError,
-  readCaptureTrust,
+  readCaptureBasicToken,
   readProductionOrigin,
   RUNTIME_ERROR,
   RUNTIME_FAILED_EVENT,
 } from '../backend/runtime-config.js';
 
-type TCaptureTrust = Omit<ReturnType<typeof readCaptureTrust>, 'jwksUrl'> & {
-  keys: ReturnType<typeof createRemoteJWKSet>;
-};
-
 let runtime: ReturnType<typeof initialize> | undefined;
-let captureTrust: TCaptureTrust | undefined;
 
 async function initialize() {
+  readCaptureBasicToken(process.env);
+
   const {
     TURSO_DATABASE_URL,
     TURSO_AUTH_TOKEN,
@@ -60,46 +56,7 @@ function response(res: ServerResponse, status: number, body: unknown) {
 }
 
 async function canCapture(req: IncomingMessage) {
-  const token = /^Bearer (\S{1,8192})$/.exec(
-    req.headers.authorization ?? '',
-  )?.[1];
-
-  if (!token) {
-    return false;
-  }
-  if (!captureTrust) {
-    const result = readCaptureTrust(process.env);
-    captureTrust = {
-      issuer: result.issuer,
-      claims: result.claims,
-      allowedEvents: result.allowedEvents,
-      keys: createRemoteJWKSet(result.jwksUrl),
-    };
-  }
-
-  const { issuer, claims, allowedEvents, keys } = captureTrust;
-  const audience = readProductionOrigin(process.env);
-
-  try {
-    const { payload } = await jwtVerify(token, keys, {
-      algorithms: ['RS256'],
-      issuer,
-      audience,
-      requiredClaims: ['exp', 'iat'],
-      maxTokenAge: '6m',
-    });
-
-    // Check exact claims and allow any of the configured event names
-    return (
-      Object.entries(claims).every(
-        ([name, value]) => payload[name] === value,
-      ) &&
-      typeof payload.event_name === 'string' &&
-      allowedEvents.includes(payload.event_name)
-    );
-  } catch {
-    return false;
-  }
+  return captureBasicHeaderMatches(req.headers.authorization, process.env);
 }
 
 export default async function handler(
@@ -135,11 +92,13 @@ export default async function handler(
     return response(res, 405, { error: { code: 'METHOD_NOT_ALLOWED' } });
   }
   try {
+    if (capture) {
+      readCaptureBasicToken(process.env);
+    }
     if (capture && !(await canCapture(req))) {
       return response(res, 401, { error: { code: 'AUTH_REQUIRED' } });
     }
 
-    // /api/session should be accessible without OIDC auth for health checks
     runtime ??= initialize().catch((error) => {
       runtime = undefined;
       throw error;
@@ -158,10 +117,22 @@ export default async function handler(
 
     return await app.server.serveRequest(req, res);
   } catch (error) {
-    const code =
+    if (
       error instanceof Error &&
       'code' in error &&
-      typeof error.code === 'string'
+      error.code === RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED
+    ) {
+      console.error(RUNTIME_FAILED_EVENT, error.code);
+
+      return response(res, 500, {
+        error: { code: RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED },
+      });
+    }
+
+    const code =
+      error instanceof Error &&
+        'code' in error &&
+        typeof error.code === 'string'
         ? error.code
         : error instanceof Error
           ? error.name

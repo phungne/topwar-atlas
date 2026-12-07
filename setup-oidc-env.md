@@ -1,55 +1,38 @@
-# Setting Up OIDC Environment Variables on Vercel Production
+# Setting Up the Capture Basic Token
 
-The GitHub Actions workflow needs OIDC configuration to authenticate with your production API endpoint. Follow these steps:
+The GitHub Actions workflow authenticates only `POST /api/jobs/capture`. Configure a
+single shared secret on both Vercel and GitHub.
 
-## Required Environment Variables for Vercel Production
+## Vercel Production
 
-Add these 6 environment variables to your Vercel production deployment:
+Add this environment variable to the production deployment:
 
-```
-GAME_TOPUP_OIDC_ISSUER=https://token.actions.githubusercontent.com
-GAME_TOPUP_OIDC_REPOSITORY=phungne/topwar-atlas
-GAME_TOPUP_OIDC_REPOSITORY_ID=1484448892
-GAME_TOPUP_OIDC_REF=refs/heads/main
-GAME_TOPUP_OIDC_WORKFLOW_REF=phungne/topwar-atlas/.github/workflows/capture-prices.yml@refs/heads/main
-GAME_TOPUP_OIDC_EVENT=schedule,workflow_dispatch
+```text
+GAME_TOPUP_CAPTURE_BASIC_TOKEN=<a-long-random-secret>
 ```
 
-**Important:** The repository ID must be exactly `1484448892` for the OIDC verification to pass.
-
-## Option 2: Via Vercel CLI
+Generate a secret locally, then add it with the Vercel CLI:
 
 ```bash
-# Install Vercel CLI if not already installed
-npm i -g vercel
-
-# Login to Vercel
-vercel login
-
-# Navigate to project
 cd ai-sdlc/projects/game-topup
-
-# Add environment variables
-vercel env add GAME_TOPUP_OIDC_ISSUER production
-vercel env add GAME_TOPUP_OIDC_REPOSITORY production
-# ... repeat for each variable
-
-# Redeploy production
+vercel env add GAME_TOPUP_CAPTURE_BASIC_TOKEN production
 vercel --prod
 ```
 
+## GitHub Actions
+
+In the repository settings, add Actions secret:
+
+```text
+ATLAS_CAPTURE_BASIC_TOKEN=<the-same-secret>
+```
+
+The workflow sends `ATLAS_CAPTURE_BASIC_TOKEN` using HTTP Basic authorization.
+It does not request a short-lived identity token and does not call `/api/session`.
+
 ## Verification
 
-After setting these variables, run the workflow again:
-- The OIDC token request should succeed
-- The API endpoint should accept the authenticated request
-- The price capture should complete successfully
-
-## Why This Is Needed
-
-The `/api/jobs/capture` endpoint uses GitHub OIDC to verify that requests come from your GitHub Actions workflow. The environment variables tell the endpoint:
-- Who is allowed to call it (GitHub Actions)
-- Which repository can call it
-- Which workflow events are allowed (schedule and workflow_dispatch)
-
-Without these variables configured on production, the JWT verification fails with 401 Unauthorized.
+Run the **Capture prices** workflow manually. A valid secret should return 200 for a
+captured or already-captured snapshot. Missing or invalid incoming credentials return
+401 when the server secret is configured; missing or blank server configuration returns
+500 `CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED`.

@@ -21,8 +21,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "@libsql/client": "0.18.0",
-    "jose": "6.2.19"
+    "@libsql/client": "0.18.0"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

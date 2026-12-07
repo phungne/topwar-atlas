@@ -22,17 +22,13 @@
 📋 ENVIRONMENT VARIABLES STATUS
 ═══════════════════════════════════════════════════════════════════════════
 
-GROUP 1: GITHUB OIDC CONFIGURATION ✅ READY
+GROUP 1: CAPTURE BASIC TOKEN ⚠️ CONFIGURE
 ─────────────────────────────────────
-  ✅ GAME_TOPUP_OIDC_ISSUER
-  ✅ GAME_TOPUP_OIDC_REPOSITORY
-  ✅ GAME_TOPUP_OIDC_REPOSITORY_ID
-  ✅ GAME_TOPUP_OIDC_REF
-  ✅ GAME_TOPUP_OIDC_WORKFLOW_REF
-  ✅ GAME_TOPUP_OIDC_EVENT
-  
-  Auto-extracted from: git commit 9330d49
-  Purpose: GitHub Actions JWT verification for price capture
+  ⚠️ GAME_TOPUP_CAPTURE_BASIC_TOKEN
+     Set in Vercel production
+  ⚠️ ATLAS_CAPTURE_BASIC_TOKEN
+     Set in GitHub Actions repository secrets
+  Purpose: HTTP Basic authentication for the internal capture endpoint
   Schedule: Daily at 03:00 Asia/Ho_Chi_Minh time
 
 GROUP 2: FX ENDPOINTS ✅ READY
@@ -142,7 +138,7 @@ Before deploying, ensure:
 ✓ TURSO: Both URL and TOKEN provided
 ✓ Origin: HTTPS protocol only (no http://)
 ✓ FX URLs: All use HTTPS protocol
-✓ OIDC: All 6 fields must be non-empty
+✓ Capture Basic token: Set the same nonblank secret in Vercel and GitHub Actions
 ✓ Admin: Both username and password set
 ✓ .env.local: NOT committed to git
 
@@ -159,9 +155,8 @@ eb48efe ✅ CURRENT
   feat(game-topup): release dashboard and daily FX capture
   FX endpoints and capture workflow
 
-9330d49 ✓ OIDC SETUP
-  fix: activate production pricing with GitHub OIDC
-  OIDC configuration extracted from this commit
+9330d49 ✓ CAPTURE AUTH HISTORY
+  Historical commit that previously configured capture authentication
 
 dc6dc51 ✓ FOUNDATION
   feat: prepare Topwar Atlas for Vercel and Turso
@@ -183,9 +178,9 @@ dc6dc51 ✓ FOUNDATION
    - Visit Vercel dashboard to verify
    - Use `vercel env ls` to list (shows keys only, not values)
    
-4. GitHub Actions uses OIDC
-   - No secrets needed in repo
-   - JWT tokens verify runner identity
+4. GitHub Actions uses an HTTP Basic shared secret
+   - Store ATLAS_CAPTURE_BASIC_TOKEN in Actions secrets
+   - Store the same value as GAME_TOPUP_CAPTURE_BASIC_TOKEN in Vercel
    
 5. Never share .env.local or passwords
    - Each developer should have their own copy
@@ -232,8 +227,8 @@ Fix:   vercel logs --tail
 
 Issue: GitHub Actions capture not working
 Fix:   1. Set ATLAS_PRODUCTION_URL in repo Variables (GitHub)
-       2. Verify OIDC configuration in Vercel env
-       3. Check workflow permissions (id-token: write)
+       2. Verify the capture Basic secret in Vercel env
+       3. Verify ATLAS_CAPTURE_BASIC_TOKEN is set in GitHub Actions secrets
 
 Issue: Can't update environment variable
 Fix:   vercel env rm VARIABLE --yes --environment production
