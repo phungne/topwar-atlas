@@ -7,8 +7,8 @@ Game Topup tracks and compares top-up prices. The backend uses Node.js and libSQ
 
 ## Policy
 
-- Open Bean Group as the agent workspace. Run project commands from the Game Topup repository root. For application changes, follow the workspace [delivery policy](../../core/delivery.md) and [implementation knowledge gate](../../knowledge/implementation-knowledge-gate.md).
-- In a standalone checkout, obtain the policy files from `ai-sdlc/core/` and `ai-sdlc/knowledge/` in the maintained Bean Group workspace. Obtain project guides and feature records from that workspace's `ai-sdlc/projects/game-topup/docs/`, which Git ignores in this repo. If a required file is unavailable, pause the affected edit and ask the maintainer for access.
+- Open `bean-group/bmad/` as the BMad workspace. Run project commands from the Game Topup repository root. For application changes, follow the workspace [delivery policy](../../bmad/core/delivery.md) and [implementation knowledge gate](../../knowledge/implementation-knowledge-gate.md).
+- In a standalone checkout, obtain the policy files from `bmad/core/` and `knowledge/` in the maintained Bean Group workspace. Obtain project guides and feature records from that workspace's `projects/game-topup/docs/`, which Git ignores in this repo. If a required file is unavailable, pause the affected edit and ask the maintainer for access.
 
 ## Where things are
 
