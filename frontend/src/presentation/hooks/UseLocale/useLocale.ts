@@ -46,6 +46,11 @@ export const useLocale = () => {
       minute: '2-digit',
       timeZone: 'Asia/Ho_Chi_Minh',
     }),
+    chartTickDate: new Intl.DateTimeFormat(locale, {
+      month: '2-digit',
+      day: '2-digit',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    }),
     rangeLabel: (range: THistoryRange) => t(rangeKeys[range]),
   };
 };
