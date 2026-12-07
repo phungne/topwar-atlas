@@ -1,6 +1,7 @@
 import './styles.css';
 
 import { RouterProvider } from '@tanstack/react-router';
+import { Analytics } from '@vercel/analytics/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -36,6 +37,7 @@ const bootstrap = async () => {
   saveLocale(resolveLocale(i18n.language));
   createRoot(container).render(
     <StrictMode>
+      <Analytics mode={import.meta.env.PROD ? 'production' : 'development'} />
       <QueryClientProvider client={queryClient}>
         <GatewayProvider gateway={new TopupService()}>
           <RouterProvider router={router} />
