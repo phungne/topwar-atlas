@@ -11,7 +11,11 @@ export default defineConfig({
           if (!id.includes('/node_modules/')) {
             return;
           }
-          if (id.includes('/@mui/x-charts/') || id.includes('/d3-')) {
+          if (
+            id.includes('/lightweight-charts/') ||
+            id.includes('/@mui/x-charts/') ||
+            id.includes('/d3-')
+          ) {
             return 'charts';
           }
           if (id.includes('/@mui/')) {

@@ -23,7 +23,7 @@ const deferred = <T,>() => {
 };
 
 describe('history query behavior', () => {
-  it('aborts prior input and cannot let an old result overwrite the current range', async () => {
+  it('aborts prior range and currency input so old results cannot overwrite current data', async () => {
     const first = deferred<IHistoryData>();
     const second = deferred<IHistoryData>();
     let firstAborted = false;
@@ -45,14 +45,25 @@ describe('history query behavior', () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result, rerender } = renderHook(
-      ({ range }: { range: THistoryRange }) =>
-        useLoadHistory(gateway, range, 'USD'),
-      { initialProps: { range: 'today' as THistoryRange }, wrapper },
+      ({ range, currency }: { range: THistoryRange; currency: string }) =>
+        useLoadHistory(gateway, range, currency),
+      {
+        initialProps: {
+          range: 'today' as THistoryRange,
+          currency: 'USD',
+        },
+        wrapper,
+      },
     );
     await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
-    rerender({ range: '3d' });
+    rerender({ range: '3d', currency: 'EUR' });
     await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
     expect(firstAborted).toBe(true);
+    expect(history).toHaveBeenLastCalledWith(
+      '3d',
+      'EUR',
+      expect.any(AbortSignal),
+    );
     const current = { snapshots: [], intervalMs: 10800000 };
     await act(async () => second.resolve(current));
     await waitFor(() => expect(result.current.data).toEqual(current));

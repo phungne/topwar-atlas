@@ -5,6 +5,7 @@ import {
   selectPaymentPackage,
 } from '../../../../../public/engine.mjs';
 import type {
+  IPricePackage,
   IPriceRow,
   IPriceSnapshot,
 } from '../../types/Pricing/Pricing.types';
@@ -25,6 +26,9 @@ export class PricingCore implements IPricingCore {
   readonly denominations = [...this.funtapPackages.keys()];
 
   isValidVisaPercent = isValidVisaPercent;
+
+  estimatePackage = (pack: IPricePackage, fee: string | number): IPriceRow[] =>
+    calculatePaymentEstimates([pack], fee)[0]?.options ?? [];
 
   validTicketPrice = (value: string): boolean => {
     const amount = Number(value);
