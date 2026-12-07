@@ -12,9 +12,9 @@ Game Topup tracks and compares top-up prices. The backend uses Node.js and libSQ
 
 ## Where things are
 
-- For backend pricing work, inspect `backend/domain/prices.mjs` for price rules, `backend/application/pricing.mjs` for orchestration, and `backend/adapters/` for HTTP and persistence.
+- For backend pricing work, inspect `backend/domain/prices.ts` for price rules, `backend/application/pricing.ts` for orchestration, and `backend/adapters/` for HTTP and persistence.
 - For frontend routing, gateway wiring, localization, or legacy Gold integration, read the [frontend integration guide](docs/knowledge/frontend-conventions/SKILL.md).
-- For scheduled exchange-rate changes, check `.github/workflows/capture-prices.yml`, the Node timer in `backend/index.mjs`, and the capture window in `backend/application/pricing.mjs` against the Vietnam-time contract in the [daily FX feature record](docs/features/game-topup-daily-fx.md). For changes to how the workflow calls the capture endpoint, check `api/runtime.mjs` as well.
+- For scheduled exchange-rate changes, check `.github/workflows/capture-prices.yml`, the Node timer in `backend/index.ts`, and the capture window in `backend/application/pricing.ts` against the Vietnam-time contract in the [daily FX feature record](docs/features/game-topup-daily-fx.md). For changes to how the workflow calls the capture endpoint, check `api/runtime.ts` as well.
 
 ## Running and verifying
 
