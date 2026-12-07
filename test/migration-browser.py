@@ -1,6 +1,7 @@
 """Browser smoke for the built frontend and actual migration backend.
 
 Build frontend/dist before running:
+    uv run --with playwright playwright install chromium
     uv run --with playwright python test/migration-browser.py
 """
 
@@ -88,9 +89,111 @@ def migration_server():
         raise
 
 
+def check_history_chart_rendering(browser, url):
+    page = browser.new_page(viewport={"width": 1000, "height": 900}, device_scale_factor=1)
+
+    def history_snapshot(day, available):
+        time = f"2026-12-0{day}T20:00:00.000Z"
+        return {
+            "capturedAt": time,
+            "data": {
+                "schemaVersion": 2,
+                "generatedAt": time,
+                "packages": [{
+                    "packageId": "benchmark",
+                    "packageVnd": 235000,
+                    "options": [{
+                        "currency": "USD",
+                        "nativeAmount": 10,
+                        "fxStatus": "fresh" if available else "unavailable",
+                        "vndPerUnit": 1000 if available else None,
+                        "fxLastUpdatedAt": None,
+                        "fxEvidence": None,
+                    }],
+                }],
+            },
+        }
+
+    def check_chart(snapshots, interval, expected_min_width):
+        body = {"snapshots": snapshots}
+        if interval:
+            body["intervalMs"] = 86_400_000
+        page.route("**/api/history?*", lambda route: route.fulfill(json=body))
+        page.goto(f"{url}/?view=history&range=1w&currency=USD")
+        chart = page.locator('figure [role="img"]')
+        expect(chart).to_be_visible()
+        # Inspect actual chart canvas pixels, not chart configuration or the data table.
+        pixel_columns = """chart => {
+          const columns = new Set(), rows = new Set();
+          for (const canvas of chart.querySelectorAll('canvas')) {
+            const context = canvas.getContext('2d');
+            const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+            for (let y = 0; y < canvas.height; y++) {
+              for (let x = 0; x < canvas.width; x++) {
+                const i = (y * canvas.width + x) * 4;
+                if (data[i] === 5 && data[i + 1] === 121 && data[i + 2] === 121
+                    && data[i + 3] > 200) {
+                  columns.add(x);
+                  rows.add(y);
+                }
+              }
+            }
+          }
+          return { columns: [...columns].sort((a, b) => a - b), rows: [...rows].sort((a, b) => a - b) };
+        }"""
+        page.wait_for_function(f"""() => {{
+          const chart = document.querySelector('figure [role="img"]');
+          return chart && ({pixel_columns})(chart).columns.length > 0;
+        }}""")
+        pixels = chart.evaluate(pixel_columns)
+        columns = pixels["columns"]
+        groups = []
+        for column in columns:
+            if not groups or column > groups[-1][-1] + 3:
+                groups.append([])
+            groups[-1].append(column)
+        assert len(groups) == 2, (
+            f"Expected two separated teal chart segments, got "
+            f"{[(group[0], group[-1]) for group in groups]}, rows {pixels['rows']}"
+        )
+        assert all(len(group) >= expected_min_width for group in groups), groups
+        assert groups[1][0] - groups[0][-1] > 20, groups
+        if interval:
+            page.set_viewport_size({"width": 320, "height": 900})
+            page.wait_for_function("""() => {
+              const canvas = document.querySelector('figure [role="img"] canvas');
+              return canvas && canvas.getBoundingClientRect().width < 300;
+            }""")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.wait_for_function("""() => {
+              const chart = document.querySelector('figure [role="img"]');
+              const canvas = chart?.querySelector('canvas');
+              return canvas && canvas.getBoundingClientRect().width > 800;
+            }""")
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            resized = chart.evaluate(pixel_columns)["columns"]
+            canvas_width = chart.locator("canvas").first.evaluate("(canvas) => canvas.width")
+            assert resized and resized[-1] - resized[0] > canvas_width * 0.5, (
+                "Chart data did not fill the plot after resizing",
+                (resized[0], resized[-1]) if resized else None,
+                canvas_width,
+            )
+        page.unroute("**/api/history?*")
+
+    try:
+        check_chart([history_snapshot(1, True), history_snapshot(2, True)], False, 4)
+        check_chart(
+            [history_snapshot(day, day != 3) for day in range(1, 6)],
+            True,
+            20,
+        )
+    finally:
+        page.close()
+
+
 def smoke(url):
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel="chrome")
+        browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page.set_default_timeout(7000)
         page_errors = []
@@ -106,16 +209,17 @@ def smoke(url):
         expect(results.locator("tbody tr")).to_have_count(8)
         expect(results.get_by_role("columnheader", name="Nguồn", exact=True)).to_have_count(0)
         expect(page.get_by_role("heading", name="Tìm phương án nạp phù hợp")).to_be_visible()
-        toggle = page.get_by_role("button", name="Thu gọn menu")
-        toggle.click()
-        expect(page.get_by_role("link", name="Lịch sử giá")).to_be_hidden()
+        history_link = page.get_by_role("link", name="Lịch sử giá")
+        if page.get_by_role("button", name="Thu gọn menu").count():
+            page.get_by_role("button", name="Thu gọn menu").click()
+            expect(history_link).to_be_hidden()
         page.get_by_role("button", name="Mở rộng menu").click()
         expect(page.get_by_role("link", name="Lịch sử giá")).to_be_visible()
         page.set_viewport_size({"width": 1440, "height": 900})
         sidebar = page.locator(".dashboard-sidebar")
         expanded_width = sidebar.bounding_box()["width"]
-        toggle.focus()
-        toggle.press("Enter")
+        page.get_by_role("button", name="Thu gọn menu").focus()
+        page.get_by_role("button", name="Thu gọn menu").press("Enter")
         expect(page.get_by_role("button", name="Mở rộng menu")).to_have_attribute("aria-expanded", "false")
         expect(page.get_by_role("link", name="Lịch sử giá")).to_be_visible()
         assert sidebar.bounding_box()["width"] < expanded_width
@@ -181,19 +285,84 @@ def smoke(url):
         page.clock.fast_forward(60 * 60 * 1000)
         assert len(price_requests) == 4, "Reload did not fetch once or polling fetched again"
 
-        page.get_by_role("link", name="Price history", exact=True).click()
-        expect(page.get_by_role("heading", name="Compare prices over time")).to_be_visible()
-        currency = page.get_by_role("combobox", name="Payment currency")
-        currency.select_option("EUR")
-        expect(currency).to_have_value("EUR")
-        for label, query in (("3 days", "3d"), ("1 week", "1w"), ("1 month", "1m"), ("Today", "today")):
-            with page.expect_response(lambda response: response.request.method == "GET"
-                                      and f"/api/history?range={query}" in response.url) as history:
-                page.get_by_role("button", name=label, exact=True).click()
+        for legacy_range in ("today", "3d", "1w", "1m"):
+            with page.expect_response(
+                lambda response: response.request.method == "GET"
+                and "/api/history?range=1w&currency=EUR" in response.url
+            ) as history:
+                page.goto(
+                    f"{url}/?view=history&range={legacy_range}&currency=EUR"
+                )
             assert history.value.ok
             assert len(history.value.json()["snapshots"]) >= 1
-            expect(page.get_by_role("button", name=label, exact=True)).to_have_attribute("aria-pressed", "true")
-            expect(page.locator("main svg").last).to_be_visible()
+            expect(page.get_by_role("heading", name="Compare prices over time")).to_be_visible()
+            expect(page.get_by_role("button", name="Today", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="3 days", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="1 week", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="1 month", exact=True)).to_have_count(0)
+            prices = page.get_by_role("combobox", name="Native price")
+            packages = page.get_by_role("combobox", name="Package value")
+            expect(prices).to_have_count(0)
+            expect(packages).to_be_visible()
+            assert packages.locator("option").count() > 0
+            assert packages.locator("option:checked").count() == 1
+            expect(page.get_by_role("img", name=re.compile("Seven Bangkok calendar days"))).to_be_visible()
+            expect(page.get_by_role("link", name="TradingView", exact=True)).to_be_visible()
+            data_summary = page.get_by_text("View chart data", exact=True)
+            data_summary.focus()
+            data_summary.press("Enter")
+            expect(
+                page.get_by_role("table", name="Compare prices over time.")
+            ).to_be_visible()
+        packages = page.get_by_role("combobox", name="Package value")
+        assert packages.locator("option").count() > 1
+        packages.focus()
+        packages.select_option(index=1)
+        assert packages.locator("option:checked").count() == 1
+        assert packages.input_value() == packages.locator("option").nth(1).get_attribute("value")
+        def check_history_layout(currency_name, package_name):
+            currency = page.get_by_role("combobox", name=currency_name)
+            packages = page.get_by_role("combobox", name=package_name)
+            for width in (320, 360, 390, 768, 1440):
+                page.set_viewport_size({"width": width, "height": 844})
+                page.wait_for_function("document.documentElement.scrollWidth === innerWidth")
+                currency_box = currency.bounding_box()
+                package_box = packages.bounding_box()
+                horizontal_gap = package_box["x"] - (currency_box["x"] + currency_box["width"])
+                vertical_gap = package_box["y"] - (currency_box["y"] + currency_box["height"])
+                assert max(horizontal_gap, vertical_gap) >= 12, (width, horizontal_gap, vertical_gap)
+                for control in (currency, packages):
+                    assert control.evaluate("""(select) => {
+                        const label = select.closest('.MuiFormControl-root').querySelector('label');
+                        return label.scrollWidth <= label.clientWidth + 1;
+                    }"""), f"{control.get_attribute('name')} label is clipped at {width}px"
+                if width == 320:
+                    table = page.locator("figure div.overflow-auto")
+                    assert table.evaluate("(element) => element.scrollWidth > element.clientWidth")
+
+        check_history_layout("Payment currency", "Package value")
+        if page.get_by_role("button", name="Expand menu").count():
+            page.get_by_role("button", name="Expand menu").click()
+        language = page.locator(".dashboard-language select")
+        language.select_option("vi-VN")
+        expect(page.get_by_role("combobox", name="Mệnh giá")).to_have_count(0)
+        expect(page.get_by_role("combobox", name="Gói nạp")).to_be_visible()
+        expect(page.get_by_text("Xem dữ liệu biểu đồ", exact=True)).to_be_visible()
+        check_history_layout("Tiền tệ thanh toán", "Gói nạp")
+        language.select_option("en-US")
+        expect(page.get_by_role("combobox", name="Native price")).to_have_count(0)
+        currency = page.get_by_role("combobox", name="Payment currency")
+        with page.expect_response(
+            lambda response: response.request.method == "GET"
+            and "/api/history?range=1w&currency=USD" in response.url
+        ) as currency_history:
+            currency.select_option("USD")
+        assert currency_history.value.ok
+        expect(currency).to_have_value("USD")
+        packages = page.get_by_role("combobox", name="Package value")
+        expect(packages).to_be_visible()
+        assert packages.locator("option:checked").count() == 1
+        expect(page.get_by_role("img", name=re.compile("Seven Bangkok calendar days"))).to_be_visible()
         assert len(price_requests) == 4, "History requested the comparison endpoint"
 
         direct = page.request.put(f"{url}/api/admin/prices", data=[], headers={"Origin": url})
@@ -218,10 +387,10 @@ def smoke(url):
             page.locator('nav a[href^="/gold"]').click()
         assert stylesheet.value.ok
         assert "text/css" in stylesheet.value.headers["content-type"]
-        expect(page).to_have_url(re.compile(r"/gold\?.*currency=EUR"))
+        expect(page).to_have_url(re.compile(r"/gold\?.*currency=USD"))
         expect(page.locator('nav a[href^="/gold"]')).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("link", name="Price history", exact=True)).to_have_attribute(
-            "href", re.compile(r"currency=EUR")
+            "href", re.compile(r"currency=USD")
         )
         gold = page.frame_locator("main iframe")
         assert gold.locator("body").evaluate("(body) => getComputedStyle(body).backgroundColor") == "rgb(247, 248, 252)"
@@ -247,6 +416,7 @@ def smoke(url):
         expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         assert not page_errors, f"Browser raised errors: {page_errors}"
+        check_history_chart_rendering(browser, url)
         browser.close()
 
 
