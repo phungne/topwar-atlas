@@ -18,6 +18,7 @@ import { openTursoStore } from '../adapters/turso.js';
 import { nextCaptureAt } from '../application/pricing.js';
 import { validatePrices } from '../domain/prices.js';
 import { buildServer } from '../index.js';
+import { triggerCaptureOnStartup } from '../../api/runtime.js';
 
 const source: unknown = JSON.parse(
   await readFile(new URL('../../data/price_v2.json', import.meta.url), 'utf8'),
@@ -205,6 +206,66 @@ test('daily FX remains current through the next capture window', () => {
     isDailyFxSnapshotStale(capturedAt, Date.parse('2026-12-05T21:00:00Z')),
     true,
   );
+});
+
+test('startup capture trigger preserves capture results and handles failures', async () => {
+  let forced = false;
+  await triggerCaptureOnStartup({
+    capture: async (force) => {
+      forced = force === true;
+      return 'captured';
+    },
+  });
+  assert.equal(forced, true);
+  await triggerCaptureOnStartup({
+    capture: async () => 'already-captured',
+  });
+  await triggerCaptureOnStartup({
+    capture: async () => {
+      throw new Error('fixture failure');
+    },
+  });
+});
+
+test('forced restart capture bypasses the scheduled window', async () => {
+  let upstreamCalls = 0;
+  const app = await fixture({
+    dbPath: ':memory:',
+    clock: () => Date.parse('2026-12-04T19:59:59Z'),
+    fetcher: async () => {
+      upstreamCalls++;
+      return Response.json(frankfurter);
+    },
+  });
+
+  try {
+    assert.equal(await app.capture(true), 'captured');
+    assert.equal(upstreamCalls, 1);
+    assert.equal(await app.capture(true), 'already-captured');
+  } finally {
+    await app.close();
+  }
+});
+
+test('forced restart capture retries after an earlier attempt claim', async () => {
+  let upstreamCalls = 0;
+  const app = await fixture({
+    dbPath: ':memory:',
+    clock: () => Date.parse('2026-12-04T20:00:00Z'),
+    fetcher: async () => {
+      upstreamCalls++;
+      throw new Error('upstream unavailable');
+    },
+  });
+
+  try {
+    assert.equal(await app.capture(), 'upstream-unavailable');
+    assert.equal(await app.capture(), 'already-attempted');
+    assert.equal(await app.capture(true), 'upstream-unavailable');
+    assert.equal(upstreamCalls, 2);
+  } finally {
+    await app.close();
+  }
 });
 
 test('long history can sample time buckets without deleting snapshots', async () => {

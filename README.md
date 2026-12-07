@@ -270,8 +270,8 @@ Workflow **Capture prices** dùng GitHub Actions secret `ATLAS_CAPTURE_BASIC_TOK
 Thiết lập cùng giá trị trong Vercel production là `GAME_TOPUP_CAPTURE_BASIC_TOKEN`.
 Endpoint `POST /api/jobs/capture` chỉ chấp nhận HTTP Basic token này và không công khai
 cho người dùng phía ngoài. Đặt repository variable `ATLAS_PRODUCTION_URL` nếu đổi
-domain và chạy workflow thủ công để seed nếu cần. Workflow chạy mỗi giờ nhưng GitHub
-có thể trì hoãn theo tải.
+domain và chạy workflow thủ công để seed nếu cần. Workflow chạy một lần mỗi ngày lúc
+03:00 giờ Việt Nam nhưng GitHub có thể trì hoãn theo tải.
 
 Backend tự tạo schema và nhập bảng giá ban đầu khi Turso còn trống.
 Mặc định của chế độ local vẫn là SQLite dạng file.

@@ -16,11 +16,19 @@ const FX_ENDPOINT_ENV = Object.freeze({
 });
 
 export function readFxEndpoints(env: NodeJS.ProcessEnv) {
-  return Object.fromEntries(
+  const endpoints = Object.fromEntries(
     Object.entries(FX_ENDPOINT_ENV).map(([provider, name]) => {
       const value = env[name];
 
       if (value === undefined) {
+        console.log(
+          JSON.stringify({
+            event: 'environment_trace',
+            variable: name,
+            configured: false,
+          }),
+        );
+
         return [provider, undefined];
       }
 
@@ -34,9 +42,22 @@ export function readFxEndpoints(env: NodeJS.ProcessEnv) {
       ) {
         throw configurationError(`INVALID_${name}`);
       }
+
+      console.log(
+        JSON.stringify({
+          event: 'environment_trace',
+          variable: name,
+          configured: true,
+          protocol: url.protocol,
+          host: url.host,
+        }),
+      );
+
       return [provider, url.href];
     }),
   );
+
+  return endpoints;
 }
 
 export function configurationError(code: string) {
@@ -63,6 +84,13 @@ export function readProductionOrigin(env: NodeJS.ProcessEnv) {
 
 export function readCaptureBasicToken(env: NodeJS.ProcessEnv) {
   const token = env.GAME_TOPUP_CAPTURE_BASIC_TOKEN;
+  console.log(
+    JSON.stringify({
+      event: 'environment_trace',
+      variable: 'GAME_TOPUP_CAPTURE_BASIC_TOKEN',
+      configured: Boolean(token?.trim()),
+    }),
+  );
 
   if (!token?.trim() || token !== token.trim()) {
     throw configurationError(

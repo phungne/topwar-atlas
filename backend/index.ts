@@ -129,7 +129,7 @@ export async function buildServer({
     return {
       server,
       intervalMs,
-      capture() {
+      capture(force = false) {
         if (!pending) {
           const now = clock();
           pending = Promise.resolve()
@@ -139,7 +139,7 @@ export async function buildServer({
                 new Date(now - retentionMs).toISOString(),
               );
             })
-            .then(() => pricing.capture())
+            .then(() => pricing.capture(force))
             .finally(() => {
               pending = undefined;
             });
@@ -176,6 +176,25 @@ export async function start() {
     GAME_TOPUP_ORIGIN,
     GAME_TOPUP_TRUSTED_PROXY,
   } = process.env;
+  console.log(
+    JSON.stringify({
+      event: 'local_environment_trace',
+      variables: {
+        GAME_TOPUP_DB: Boolean(GAME_TOPUP_DB),
+        GAME_TOPUP_ADMIN_USER: Boolean(GAME_TOPUP_ADMIN_USER),
+        GAME_TOPUP_ADMIN_PASSWORD: Boolean(GAME_TOPUP_ADMIN_PASSWORD),
+        GAME_TOPUP_CAPTURE_BASIC_TOKEN: Boolean(
+          process.env.GAME_TOPUP_CAPTURE_BASIC_TOKEN?.trim(),
+        ),
+        GAME_TOPUP_REFRESH_MINUTES: Boolean(GAME_TOPUP_REFRESH_MINUTES),
+        GAME_TOPUP_LOG_RETENTION_DAYS: Boolean(
+          GAME_TOPUP_LOG_RETENTION_DAYS,
+        ),
+        GAME_TOPUP_ORIGIN: Boolean(GAME_TOPUP_ORIGIN),
+        GAME_TOPUP_TRUSTED_PROXY: Boolean(GAME_TOPUP_TRUSTED_PROXY),
+      },
+    }),
+  );
   const port = boundedInteger(Number(PORT), 1, 65_535, 'PORT');
   const origin = GAME_TOPUP_ORIGIN ? new URL(GAME_TOPUP_ORIGIN) : undefined;
 
@@ -216,9 +235,9 @@ export async function start() {
   let timer: NodeJS.Timeout | undefined;
   let closing = false;
 
-  async function tick() {
+  async function tick(force = false) {
     try {
-      const result = await instance.capture();
+      const result = await instance.capture(force);
       console.log(JSON.stringify({ event: 'price_snapshot_job', result }));
     } catch {
       console.error(
@@ -232,7 +251,7 @@ export async function start() {
     }
   }
 
-  void tick();
+  void tick(true);
 
   async function stop() {
     if (closing) {

@@ -558,15 +558,48 @@ export function createServer({
       throw Error('FX_PROVIDER_NOT_CONFIGURED');
     }
 
-    const response = await fetcher(url, {
-      method: 'GET',
-      signal: AbortSignal.timeout(8000),
-    });
+    const startedAt = clock();
 
-    if (!response.ok) {
-      throw Error('UPSTREAM_UNAVAILABLE');
+    try {
+      const response = await fetcher(url, {
+        method: 'GET',
+        signal: AbortSignal.timeout(8000),
+      });
+      const payload = await response.json();
+      const payloadObject =
+        payload !== null &&
+        typeof payload === 'object' &&
+        !Array.isArray(payload);
+
+      safeLog('fx_http_response', {
+        host: URL.parse(url)?.host ?? null,
+        ok: response.ok,
+        status: response.status,
+        durationMs: clock() - startedAt,
+        payloadShape: payloadObject
+          ? 'object'
+          : Array.isArray(payload)
+            ? 'array'
+            : 'other',
+        payloadKeys: payloadObject
+          ? Object.keys(payload).slice(0, 20)
+          : [],
+      });
+
+      if (!response.ok) {
+        throw Error('UPSTREAM_UNAVAILABLE');
+      }
+      return payload;
+    } catch (error) {
+      safeLog('fx_http_response', {
+        host: URL.parse(url)?.host ?? null,
+        ok: false,
+        status: null,
+        durationMs: clock() - startedAt,
+        error: error instanceof Error ? error.name : 'ERROR',
+      });
+      throw error;
     }
-    return response.json();
   }
   async function readTopWarDocument() {
     const handle = await open(topWarDataPath, 'r');

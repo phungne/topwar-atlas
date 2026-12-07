@@ -13,6 +13,29 @@ import {
 
 let runtime: ReturnType<typeof initialize> | undefined;
 
+export async function triggerCaptureOnStartup(app: {
+  capture(force?: boolean): Promise<
+    | 'captured'
+    | 'already-captured'
+    | 'already-attempted'
+    | 'outside-capture-window'
+    | 'upstream-unavailable'
+  >;
+}) {
+  try {
+    const result = await app.capture(true);
+    console.log(JSON.stringify({ event: 'price_snapshot_startup', result }));
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'price_snapshot_startup',
+        result: 'failed',
+        error: error instanceof Error ? error.name : 'ERROR',
+      }),
+    );
+  }
+}
+
 async function initialize() {
   readCaptureBasicToken(process.env);
 
@@ -33,7 +56,7 @@ async function initialize() {
     authToken: TURSO_AUTH_TOKEN,
   });
 
-  return buildServer({
+  const app = await buildServer({
     storage,
     configuredOrigin: origin,
     secureCookies: true,
@@ -45,6 +68,10 @@ async function initialize() {
       ? {}
       : { adminPassword: GAME_TOPUP_ADMIN_PASSWORD }),
   });
+
+  void triggerCaptureOnStartup(app);
+
+  return app;
 }
 
 function response(res: ServerResponse, status: number, body: unknown) {

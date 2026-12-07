@@ -30,7 +30,7 @@ export function createPricing({
   let inFlight: Promise<TCaptureResult> | undefined;
 
   return {
-    capture(): Promise<TCaptureResult> {
+    capture(force = false): Promise<TCaptureResult> {
       if (inFlight) {
         return inFlight;
       }
@@ -38,7 +38,7 @@ export function createPricing({
       const now = clock();
       const slot = captureSlot(now);
 
-      if (now - slot >= captureWindowMs) {
+      if (!force && now - slot >= captureWindowMs) {
         return Promise.resolve('outside-capture-window');
       }
 
@@ -56,7 +56,7 @@ export function createPricing({
 
           const { revision, document } = current;
 
-          if (!(await store.claimCapture(slot))) {
+          if (!force && !(await store.claimCapture(slot))) {
             return 'already-attempted';
           }
 
