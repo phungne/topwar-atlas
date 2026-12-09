@@ -27,5 +27,9 @@ jobs:
           fi
           basic_token=$(printf 'capture:%s' "$ATLAS_CAPTURE_BASIC_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$ATLAS_CAPTURE_BASIC_TOKEN"
-          curl --fail --silent --show-error --max-time 70 --request POST \
+          echo "::add-mask::$basic_token"
+          echo "POST $origin/api/jobs/capture"
+          TZ=Asia/Ho_Chi_Minh date '+Started at %Y-%m-%d %H:%M:%S %Z'
+          curl --fail-with-body --silent --show-error --max-time 70 --request POST \
+            --write-out '\nHTTP %{response_code} | DNS %{time_namelookup}s | TCP %{time_connect}s | TLS %{time_appconnect}s | First byte %{time_starttransfer}s | Total %{time_total}s | Vercel request ID: %header{x-vercel-id}\n' \
             --header "Authorization: Basic $basic_token" "$origin/api/jobs/capture"
