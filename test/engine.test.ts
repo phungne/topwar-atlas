@@ -104,6 +104,54 @@ test('HTTP unavailable and validation', async () =>
     },
   ));
 
+test('legacy rates keeps its request options and checks HTTP status before JSON', async () => {
+  const timeout = AbortSignal.timeout;
+  const timeouts: number[] = [];
+  let requestOptions: RequestInit | undefined;
+  let jsonCalls = 0;
+
+  AbortSignal.timeout = (milliseconds) => {
+    timeouts.push(milliseconds);
+
+    return timeout(milliseconds);
+  };
+
+  try {
+    await withServer(
+      {
+        fetcher: async (_url, options) => {
+          requestOptions = options;
+
+          return {
+            ok: false,
+            status: 503,
+            json: async () => {
+              jsonCalls++;
+              throw Error('private provider response');
+            },
+          };
+        },
+      },
+      async (url) => {
+        const response = await fetch(url + '/api/rates');
+        const body = await readJson(response);
+
+        assert.equal(response.status, 503);
+        assert.equal(body.status, 'unavailable');
+        assert.equal(body.base, 'VND');
+        assert.deepEqual(body.rates, { VND: { rate: 1, date: null } });
+        assert.equal(typeof body.warning, 'string');
+        assert.equal(requestOptions?.method, undefined);
+        assert.ok(requestOptions?.signal instanceof AbortSignal);
+        assert.deepEqual(timeouts, [8000]);
+        assert.equal(jsonCalls, 0);
+      },
+    );
+  } finally {
+    AbortSignal.timeout = timeout;
+  }
+});
+
 const ecbSdmxFixture = {
   structure: {
     dimensions: {
@@ -244,6 +292,219 @@ test('manual Top War JSON preserves API contract without Top War calls or creden
       },
     );
   }));
+
+test('general FX parsing accepts Frankfurter objects with ECB SDMX rates', async () =>
+  withManualFile(
+    manualDocument({
+      exchangePayload: {
+        offers: [
+          manualOffer({
+            nominalVnd: null,
+            native: { currency: 'USD', amount: 2 },
+          }),
+        ],
+      },
+    }),
+    async ({ path }) => {
+      await withServer(
+        {
+          topWarDataPath: path,
+          fetcher: async (url) => ({
+            ok: true,
+            json: async () =>
+              String(url).includes('frankfurter')
+                ? { base: 'EUR', rates: { USD: 1, VND: 26500 } }
+                : ecbSdmxFixture,
+          }),
+        },
+        async (url) => {
+          const response = await fetch(
+            url + '/api/topwar-cheapest-daily?date=2026-12-02',
+          );
+          const body = await readJson(response);
+          const fx = requireRecord(body.fx);
+          const offers = requireArray(body.offers).map(requireRecord);
+          const firstOffer = offers[0];
+          assert.ok(firstOffer);
+          const conversion = requireRecord(firstOffer.conversion);
+
+          assert.equal(fx.status, 'fresh');
+          assert.equal(firstOffer.rankable, true);
+          assert.equal(firstOffer.effectiveVnd, 53000);
+          assert.equal(conversion.rate, 26500);
+          assert.deepEqual(conversion.sources, ['Frankfurter', 'ECB']);
+        },
+      );
+    },
+  ));
+
+test('malformed ECB payload does not create rates from a single Frankfurter source', async () =>
+  withManualFile(manualDocument(), async ({ path }) =>
+    withServer(
+      {
+        topWarDataPath: path,
+        fetcher: async (url) => ({
+          ok: true,
+          json: async () =>
+            String(url).includes('frankfurter')
+              ? { base: 'EUR', rates: { USD: 1, VND: 26500 } }
+              : { malformed: true },
+        }),
+      },
+      async (url) => {
+        const response = await fetch(
+          url + '/api/topwar-cheapest-daily?date=2026-12-02',
+        );
+        const body = await readJson(response);
+        const fx = requireRecord(body.fx);
+        const offers = requireArray(body.offers).map(requireRecord);
+
+        assert.equal(response.status, 200);
+        assert.equal(fx.status, 'unavailable');
+        assert.equal(fx.observedAt, null);
+        assert.deepEqual(fx.sources, []);
+        assert.equal(offers[0]?.rankable, false);
+      },
+    ),
+  ));
+
+test('general FX refresh preserves unavailable response shape when providers fail', async () =>
+  withManualFile(manualDocument(), async ({ path }) =>
+    withServer(
+      {
+        topWarDataPath: path,
+        fetcher: async () => {
+          throw Error('private provider failure');
+        },
+      },
+      async (url) => {
+        const response = await fetch(
+          url + '/api/topwar-cheapest-daily?date=2026-12-02',
+        );
+        const body = await readJson(response);
+
+        assert.equal(response.status, 200);
+        assert.deepEqual(body.fx, {
+          status: 'unavailable',
+          observedAt: null,
+          sources: [],
+          base: 'VND',
+        });
+        const offers = requireArray(body.offers).map(requireRecord);
+        assert.equal(offers[0]?.rankable, false);
+      },
+    ),
+  ));
+
+test('general FX refresh coalesces concurrent requests and retains stale response shape', async () => {
+  let now = Date.parse('2026-12-02T10:00:00Z');
+  let fail = false;
+  let calls = 0;
+  let requests = 0;
+
+  let releaseProviders = () => {};
+  let resolveRequests: () => void = () => {};
+  let resolveProviders: () => void = () => {};
+  let resolveSecondRefresh: () => void = () => {};
+
+  const providerGate = new Promise<void>((resolve) => {
+    releaseProviders = resolve;
+  });
+  const bothRequests = new Promise<void>((resolve) => {
+    resolveRequests = resolve;
+  });
+  const providersStarted = new Promise<void>((resolve) => {
+    resolveProviders = resolve;
+  });
+  const secondRefreshStarted = new Promise<void>((resolve) => {
+    resolveSecondRefresh = resolve;
+  });
+
+  await withManualFile(manualDocument(), async ({ path }) =>
+    withServer(
+      {
+        clock: () => {
+          if (fail && calls === 4) {
+            resolveSecondRefresh();
+          }
+
+          return now;
+        },
+        topWarDataPath: path,
+        handleRequest: async (_request, _response, url) => {
+          if (url.pathname === '/api/topwar-cheapest-daily') {
+            requests++;
+
+            if (requests === 3) {
+              resolveRequests();
+            }
+            if (requests > 1) {
+              await bothRequests;
+            }
+          }
+
+          return false;
+        },
+        fetcher: async (url) => {
+          calls++;
+
+          if (fail) {
+            if (calls === 4) {
+              resolveProviders();
+            }
+
+            await providerGate;
+            throw Error('private provider failure');
+          }
+          return {
+            ok: true,
+            json: async () =>
+              String(url).includes('frankfurter')
+                ? [{ base: 'VND', quote: 'USD', rate: 1 / 26500 }]
+                : ecbSdmxFixture,
+          };
+        },
+      },
+      async (url) => {
+        const endpoint = url + '/api/topwar-cheapest-daily?date=2026-12-02';
+        const firstBody = await readJson(await fetch(endpoint));
+        const firstFx = requireRecord(firstBody.fx);
+        assert.equal(firstFx.status, 'fresh');
+        assert.equal(calls, 2);
+
+        now += 61000;
+        fail = true;
+        const pending = Promise.all([fetch(endpoint), fetch(endpoint)]);
+        await bothRequests;
+        await providersStarted;
+        // Both handlers join the same file refresh before the second checks FX.
+        await secondRefreshStarted;
+        releaseProviders();
+        const staleResponses = await pending;
+        const staleBodies = await Promise.all(
+          staleResponses.map((response) => readJson(response)),
+        );
+
+        assert.equal(calls, 4);
+
+        for (const body of staleBodies) {
+          const fx = requireRecord(body.fx);
+
+          assert.deepEqual(Object.keys(fx).sort(), [
+            'base',
+            'observedAt',
+            'sources',
+            'status',
+          ]);
+          assert.equal(fx.status, 'stale');
+          assert.equal(fx.observedAt, firstFx.observedAt);
+          assert.deepEqual(fx.sources, ['Frankfurter', 'ECB']);
+          assert.equal(fx.base, 'VND');
+        }
+      },
+    ),
+  );
+});
 
 test('manual file reload is immediate and invalid edits use labelled last-known-good data', async () =>
   withManualFile(manualDocument(), async ({ path, replace }) => {

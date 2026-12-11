@@ -273,6 +273,9 @@ cho người dùng phía ngoài. Đặt repository variable `ATLAS_PRODUCTION_UR
 domain và chạy workflow thủ công để seed nếu cần. Workflow chạy một lần mỗi ngày lúc
 03:00 giờ Việt Nam nhưng GitHub có thể trì hoãn theo tải.
 
+Workflow mặc định dùng API cũ. Sau khi triển khai và kiểm tra API v2, đặt repository
+variable `ATLAS_CAPTURE_API_VERSION` thành `v2`; xóa biến hoặc đặt `legacy` để rollback.
+
 Backend tự tạo schema và nhập bảng giá ban đầu khi Turso còn trống.
 Mặc định của chế độ local vẫn là SQLite dạng file.
 

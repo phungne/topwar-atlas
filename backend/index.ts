@@ -187,9 +187,7 @@ export async function start() {
           process.env.GAME_TOPUP_CAPTURE_BASIC_TOKEN?.trim(),
         ),
         GAME_TOPUP_REFRESH_MINUTES: Boolean(GAME_TOPUP_REFRESH_MINUTES),
-        GAME_TOPUP_LOG_RETENTION_DAYS: Boolean(
-          GAME_TOPUP_LOG_RETENTION_DAYS,
-        ),
+        GAME_TOPUP_LOG_RETENTION_DAYS: Boolean(GAME_TOPUP_LOG_RETENTION_DAYS),
         GAME_TOPUP_ORIGIN: Boolean(GAME_TOPUP_ORIGIN),
         GAME_TOPUP_TRUSTED_PROXY: Boolean(GAME_TOPUP_TRUSTED_PROXY),
       },

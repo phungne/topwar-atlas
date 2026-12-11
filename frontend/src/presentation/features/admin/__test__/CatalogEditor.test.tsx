@@ -58,7 +58,10 @@ beforeAll(async () => {
   });
 });
 
-const renderEditor = (saveCatalog: ITopupGateway['saveCatalog']) => {
+const renderEditor = (
+  saveCatalog: ITopupGateway['saveCatalog'],
+  initialCatalog = catalog,
+) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -72,7 +75,11 @@ const renderEditor = (saveCatalog: ITopupGateway['saveCatalog']) => {
   return {
     client,
     ...render(
-      <CatalogEditor catalog={catalog} onReload={vi.fn()} onSaved={vi.fn()} />,
+      <CatalogEditor
+        catalog={initialCatalog}
+        onReload={vi.fn()}
+        onSaved={vi.fn()}
+      />,
       {
         wrapper,
       },
@@ -82,7 +89,13 @@ const renderEditor = (saveCatalog: ITopupGateway['saveCatalog']) => {
 
 describe('catalog editor errors', () => {
   it('allows removing a newly added row even after entering VND', async () => {
-    renderEditor(vi.fn());
+    renderEditor(vi.fn(), {
+      ...catalog,
+      packages: [
+        { package: 100, rate: { VND: 100, USD: 1 } },
+        ...catalog.packages,
+      ],
+    });
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     const input = screen.getAllByRole('textbox').at(-1);
 

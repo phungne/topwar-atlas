@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import { triggerCaptureOnStartup } from '../../api/runtime.js';
 import {
   BENCHMARK_VND,
   currencies,
@@ -18,7 +19,6 @@ import { openTursoStore } from '../adapters/turso.js';
 import { nextCaptureAt } from '../application/pricing.js';
 import { validatePrices } from '../domain/prices.js';
 import { buildServer } from '../index.js';
-import { triggerCaptureOnStartup } from '../../api/runtime.js';
 
 const source: unknown = JSON.parse(
   await readFile(new URL('../../data/price_v2.json', import.meta.url), 'utf8'),
@@ -213,6 +213,7 @@ test('startup capture trigger preserves capture results and handles failures', a
   await triggerCaptureOnStartup({
     capture: async (force) => {
       forced = force === true;
+
       return 'captured';
     },
   });
@@ -234,6 +235,7 @@ test('forced restart capture bypasses the scheduled window', async () => {
     clock: () => Date.parse('2026-12-04T19:59:59Z'),
     fetcher: async () => {
       upstreamCalls++;
+
       return Response.json(frankfurter);
     },
   });
