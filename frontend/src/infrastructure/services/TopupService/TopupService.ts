@@ -20,7 +20,7 @@ export class TopupService implements ITopupGateway {
     return parseSnapshot(
       (
         await this.request.request(
-          '/api/topwar-payment-estimates',
+          '/api/v2/topwar-payment-estimates',
           signal ? { signal } : {},
         )
       ).payload,
@@ -28,24 +28,28 @@ export class TopupService implements ITopupGateway {
   }
 
   async history(range: THistoryRange, currency: string, signal: AbortSignal) {
-    const query = new URLSearchParams({ range, currency });
-
     return parseHistory(
-      (await this.request.request(`/api/history?${query}`, { signal })).payload,
+      (
+        await this.request.request('/api/v2/history', {
+          method: 'POST',
+          data: { range, currency },
+          signal,
+        })
+      ).payload,
       currency,
     );
   }
 
   async session(signal?: AbortSignal) {
     const payload = (
-      await this.request.request('/api/session', signal ? { signal } : {})
+      await this.request.request('/api/v2/session', signal ? { signal } : {})
     ).payload;
 
     return parseSession(payload);
   }
 
   async login(username: string, password: string) {
-    const { payload } = await this.request.request('/api/login', {
+    const { payload } = await this.request.request('/api/v2/login', {
       method: 'POST',
       data: { username: username.trim(), password },
     });
@@ -53,7 +57,7 @@ export class TopupService implements ITopupGateway {
   }
 
   async logout() {
-    const { payload } = await this.request.request('/api/logout', {
+    const { payload } = await this.request.request('/api/v2/logout', {
       method: 'POST',
     });
     parseSessionChange(payload, false);
@@ -61,7 +65,7 @@ export class TopupService implements ITopupGateway {
 
   async catalog(signal?: AbortSignal) {
     const result = await this.request.request(
-      '/api/admin/prices',
+      '/api/v2/admin/prices/read',
       signal ? { signal } : {},
     );
 
@@ -69,11 +73,14 @@ export class TopupService implements ITopupGateway {
   }
 
   async saveCatalog(catalog: ICatalogPackage[], etag: string) {
-    const { payload } = await this.request.request('/api/admin/prices', {
-      method: 'PUT',
-      data: catalog,
-      headers: { 'If-Match': etag },
-    });
+    const { payload } = await this.request.request(
+      '/api/v2/admin/prices/update',
+      {
+        method: 'POST',
+        data: catalog,
+        headers: { 'If-Match': etag },
+      },
+    );
     parseCatalogUpdate(payload);
   }
 }

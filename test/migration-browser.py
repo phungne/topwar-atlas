@@ -2,12 +2,15 @@
 
 Build frontend/dist before running:
     uv run --with playwright playwright install chromium
-    uv run --with playwright python test/migration-browser.py
+    MIGRATION_OLD_FRONTEND=/path/to/pre-migration-frontend \
+        MIGRATION_OLD_GOLD=/path/to/pre-migration-gold.mjs \
+        uv run --with playwright python test/migration-browser.py
 """
 
 from contextlib import contextmanager
 from pathlib import Path
 from queue import Empty, Queue
+from tempfile import TemporaryDirectory
 from threading import Thread
 import os
 import re
@@ -19,15 +22,20 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PRICE_API = "/api/topwar-payment-estimates"
+V2_PRICE_API = "/api/v2/topwar-payment-estimates"
 ADMIN_USER = "smoke-admin"
 ADMIN_PASSWORD = "migration-smoke-only-credential"
 SERVER_SCRIPT = """
 import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { buildServer } from './backend/index.ts';
 import { FX_ENDPOINTS } from './test/fixtures/fx-endpoints.ts';
 
 const priceSource = JSON.parse(await readFile('./data/price_v2.json', 'utf8'));
 const currencies = Object.keys(priceSource.find(entry => entry.package === 235000).rate);
+const distDirectory = process.env.SMOKE_DIST
+  ? pathToFileURL(process.env.SMOKE_DIST)
+  : undefined;
 const fetcher = async () => ({
   ok: true,
   json: async () => [{ base: 'EUR', quote: 'VND', rate: 27000 },
@@ -40,24 +48,46 @@ const app = await buildServer({
   clock: () => Date.parse('2026-12-04T20:00:00Z'),
   adminUser: process.env.SMOKE_USER,
   adminPassword: process.env.SMOKE_PASSWORD,
+  ...(distDirectory ? { distDirectory } : {}),
   fetcher,
 });
 await app.capture();
 await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+process.on('SIGTERM', () => {
+  void app.close().then(() => process.exit(0));
+});
 console.log('SMOKE_URL http://127.0.0.1:' + app.server.address().port);
 """
 
 
 @contextmanager
-def migration_server():
-    database = ROOT / "test" / ".migration-browser.sqlite"
-    database.unlink(missing_ok=True)
+def migration_server(dist_directory=None):
+    temporary_directory = TemporaryDirectory(prefix="topwar-migration-browser-")
+    database = Path(temporary_directory.name) / "migration-browser.sqlite"
+    def remove_database():
+        for path in (
+            database,
+            database.with_name(database.name + "-shm"),
+            database.with_name(database.name + "-wal"),
+        ):
+            path.unlink(missing_ok=True)
+
+    remove_database()
     try:
         process = subprocess.Popen(
             ["node", "--import", "tsx", "--input-type=module", "-e", SERVER_SCRIPT],
             cwd=ROOT,
-            env={**os.environ, "SMOKE_DATABASE": str(database),
-                 "SMOKE_USER": ADMIN_USER, "SMOKE_PASSWORD": ADMIN_PASSWORD},
+            env={
+                **os.environ,
+                "SMOKE_DATABASE": str(database),
+                "SMOKE_USER": ADMIN_USER,
+                "SMOKE_PASSWORD": ADMIN_PASSWORD,
+                **(
+                    {"SMOKE_DIST": str(Path(dist_directory).resolve()) + "/"}
+                    if dist_directory
+                    else {}
+                ),
+            },
             stdout=subprocess.PIPE,
             text=True,
         )
@@ -83,14 +113,49 @@ def migration_server():
                 process.terminate()
             process.wait(timeout=10)
             process.stdout.close()
-            database.unlink(missing_ok=True)
+            remove_database()
     except Exception:
-        database.unlink(missing_ok=True)
+        remove_database()
         raise
+    finally:
+        temporary_directory.cleanup()
 
 
-def check_history_chart_rendering(browser, url):
+def api_envelope(data):
+    return {
+        "data": data,
+        "errorCode": None,
+        "errorMessage": None,
+        "error3rdParty": None,
+        "error3rdMsg": None,
+    }
+
+
+def history_response_matches(response, api_v2, selected_range, currency):
+    request = response.request
+    if api_v2:
+        body = request.post_data_json
+        return (
+            request.method == "POST"
+            and response.url.endswith("/api/v2/history")
+            and isinstance(body, dict)
+            and body.get("data")
+            == {"range": selected_range, "currency": currency}
+        )
+    return (
+        request.method == "GET"
+        and f"/api/history?range={selected_range}&currency={currency}" in response.url
+    )
+
+
+def response_data(response, api_v2):
+    body = response.json()
+    return body["data"] if api_v2 else body
+
+
+def check_history_chart_rendering(browser, url, api_v2):
     page = browser.new_page(viewport={"width": 1000, "height": 900}, device_scale_factor=1)
+    history_endpoint = "**/api/v2/history" if api_v2 else "**/api/history?*"
 
     def history_snapshot(day, available):
         time = f"2026-12-0{day}T20:00:00.000Z"
@@ -118,7 +183,12 @@ def check_history_chart_rendering(browser, url):
         body = {"snapshots": snapshots}
         if interval:
             body["intervalMs"] = 86_400_000
-        page.route("**/api/history?*", lambda route: route.fulfill(json=body))
+        page.route(
+            history_endpoint,
+            lambda route: route.fulfill(
+                json=api_envelope(body) if api_v2 else body
+            ),
+        )
         page.goto(f"{url}/?view=history&range=1w&currency=USD")
         chart = page.locator('figure [role="img"]')
         expect(chart).to_be_visible()
@@ -178,7 +248,7 @@ def check_history_chart_rendering(browser, url):
                 (resized[0], resized[-1]) if resized else None,
                 canvas_width,
             )
-        page.unroute("**/api/history?*")
+        page.unroute(history_endpoint)
 
     try:
         check_chart([history_snapshot(1, True), history_snapshot(2, True)], False, 4)
@@ -191,18 +261,39 @@ def check_history_chart_rendering(browser, url):
         page.close()
 
 
-def smoke(url):
+def smoke(url, api_v2):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page.set_default_timeout(7000)
         page_errors = []
         price_requests = []
+        price_api = V2_PRICE_API if api_v2 else PRICE_API
+        if not api_v2:
+            page.route(
+                "**/gold.mjs",
+                lambda route: route.fulfill(
+                    path=os.environ["MIGRATION_OLD_GOLD"],
+                    content_type="text/javascript; charset=utf-8",
+                ),
+            )
+            page.route(
+                "**/locales/*/translation.json",
+                lambda route: route.fulfill(
+                    path=str(
+                        ROOT
+                        / "frontend"
+                        / "dist"
+                        / "locales"
+                        / route.request.url.split("/locales/", 1)[1]
+                    )
+                ),
+            )
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on("request", lambda request: price_requests.append(request.url)
-                if PRICE_API in request.url else None)
+                if price_api in request.url else None)
         page.clock.install()
-        with page.expect_response(lambda response: PRICE_API in response.url) as initial_prices:
+        with page.expect_response(lambda response: price_api in response.url) as initial_prices:
             page.goto(url, referer="https://referrer.example/?private=value")
         assert initial_prices.value.ok
         results = page.locator(".dashboard-grid-table").first
@@ -242,7 +333,7 @@ def smoke(url):
         page.clock.fast_forward(60 * 60 * 1000)
         assert len(price_requests) == 1, "Filters or polling fetched price data again"
 
-        with page.expect_response(lambda response: PRICE_API in response.url) as response:
+        with page.expect_response(lambda response: price_api in response.url) as response:
             page.get_by_role("button", name="Xem Giá", exact=True).click()
         assert response.value.ok, (response.value.status, response.value.request.method, response.value.text())
         expect(page.get_by_role("heading", name="Xếp hạng chi phí")).to_be_visible()
@@ -267,18 +358,18 @@ def smoke(url):
             cell = results.locator("tbody tr").first.locator("th").bounding_box()
             assert abs(header["x"] - cell["x"]) < 1, width
         page.set_viewport_size({"width": 390, "height": 844})
-        page.route(f"**{PRICE_API}", lambda route: route.abort())
+        page.route(f"**{price_api}", lambda route: route.abort())
         page.get_by_role("button", name="Xem Giá", exact=True).click()
         expect(page.get_by_text("Cập nhật thất bại.", exact=False)).to_be_visible()
         expect(page.get_by_role("heading", name="Xếp hạng chi phí")).to_be_visible()
-        page.unroute(f"**{PRICE_API}")
+        page.unroute(f"**{price_api}")
         assert len(price_requests) == 3
 
         language = page.get_by_role("combobox", name="Ngôn ngữ")
         language.select_option("en-US")
         expect(page.get_by_role("heading", name="Cost ranking")).to_be_visible()
         assert len(price_requests) == 3, "Changing locale fetched price data again"
-        with page.expect_response(lambda response: PRICE_API in response.url) as reopened_prices:
+        with page.expect_response(lambda response: price_api in response.url) as reopened_prices:
             page.reload()
         assert reopened_prices.value.ok
         expect(page.get_by_role("heading", name="Find the best top-up option")).to_be_visible()
@@ -287,14 +378,15 @@ def smoke(url):
 
         for legacy_range in ("today", "3d", "1w", "1m"):
             with page.expect_response(
-                lambda response: response.request.method == "GET"
-                and "/api/history?range=1w&currency=EUR" in response.url
+                lambda response: history_response_matches(
+                    response, api_v2, "1w", "EUR"
+                )
             ) as history:
                 page.goto(
                     f"{url}/?view=history&range={legacy_range}&currency=EUR"
                 )
             assert history.value.ok
-            assert len(history.value.json()["snapshots"]) >= 1
+            assert len(response_data(history.value, api_v2)["snapshots"]) >= 1
             expect(page.get_by_role("heading", name="Compare prices over time")).to_be_visible()
             expect(page.get_by_role("button", name="Today", exact=True)).to_have_count(0)
             expect(page.get_by_role("button", name="3 days", exact=True)).to_have_count(0)
@@ -353,8 +445,9 @@ def smoke(url):
         expect(page.get_by_role("combobox", name="Native price")).to_have_count(0)
         currency = page.get_by_role("combobox", name="Payment currency")
         with page.expect_response(
-            lambda response: response.request.method == "GET"
-            and "/api/history?range=1w&currency=USD" in response.url
+            lambda response: history_response_matches(
+                response, api_v2, "1w", "USD"
+            )
         ) as currency_history:
             currency.select_option("USD")
         assert currency_history.value.ok
@@ -375,8 +468,14 @@ def smoke(url):
         expect(page.get_by_role("button", name="Save version")).to_be_visible()
         price = page.get_by_role("spinbutton", name="Native price USD", exact=True)
         price.fill(str(float(price.input_value()) + 0.25))
-        with page.expect_response(lambda response: response.request.method == "PUT"
-                                  and response.url.endswith("/api/admin/prices")) as saved:
+        expected_update_method = "POST" if api_v2 else "PUT"
+        expected_update_path = (
+            "/api/v2/admin/prices/update" if api_v2 else "/api/admin/prices"
+        )
+        with page.expect_response(
+            lambda response: response.request.method == expected_update_method
+            and response.url.endswith(expected_update_path)
+        ) as saved:
             page.get_by_role("button", name="Save version").click()
         assert saved.value.ok
         expect(page.get_by_text("Price catalog version saved.", exact=True)).to_be_visible()
@@ -396,7 +495,25 @@ def smoke(url):
         assert gold.locator("body").evaluate("(body) => getComputedStyle(body).backgroundColor") == "rgb(247, 248, 252)"
         expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
         expect(gold.locator("#results")).to_be_hidden()
-        gold.get_by_role("button", name="Tính toán").click()
+        gold_method = "POST" if api_v2 else "GET"
+        gold_path = "/api/v2/gold-prices" if api_v2 else "/api/gold-prices"
+        with page.expect_response(
+            lambda response: response.request.method == gold_method
+            and response.url.endswith(gold_path)
+        ) as gold_prices:
+            gold.get_by_role("button", name="Tính toán").click()
+        assert gold_prices.value.ok
+        if api_v2:
+            gold_request = gold_prices.value.request.post_data_json
+            assert gold_request["data"] == {}
+            assert all(
+                gold_request[field] is None
+                for field in ("errorCode", "errorMessage", "error3rdParty", "error3rdMsg")
+            )
+        else:
+            gold_payload = gold_prices.value.json()
+            assert gold_payload["schemaVersion"] == 1
+            assert {"offers", "fx", "packages"} <= set(gold_payload)
         expect(gold.locator("#results")).to_be_visible()
         for width in (390, 1440):
             page.set_viewport_size({"width": width, "height": 844})
@@ -416,7 +533,7 @@ def smoke(url):
         expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         assert not page_errors, f"Browser raised errors: {page_errors}"
-        check_history_chart_rendering(browser, url)
+        check_history_chart_rendering(browser, url, api_v2)
         browser.close()
 
 
@@ -441,7 +558,21 @@ def check_access_log(database):
 if __name__ == "__main__":
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise SystemExit("Build frontend/dist before running the migration browser smoke.")
+    old_frontend = os.environ.get("MIGRATION_OLD_FRONTEND")
+    if not old_frontend:
+        raise SystemExit(
+            "Set MIGRATION_OLD_FRONTEND to the preserved pre-migration frontend "
+            "to exercise both browser generations."
+        )
+    if not (Path(old_frontend) / "index.html").is_file():
+        raise SystemExit("MIGRATION_OLD_FRONTEND must contain index.html.")
+    old_gold = os.environ.get("MIGRATION_OLD_GOLD")
+    if not old_gold or not Path(old_gold).is_file():
+        raise SystemExit("Set MIGRATION_OLD_GOLD to the pre-migration gold.mjs.")
     with migration_server() as (base_url, database):
-        smoke(base_url)
+        smoke(base_url, api_v2=True)
+        check_access_log(database)
+    with migration_server(old_frontend) as (base_url, database):
+        smoke(base_url, api_v2=False)
         check_access_log(database)
     print("Migration browser smoke passed")

@@ -16,6 +16,14 @@ import type {
   TSession,
   TSnapshot,
 } from '../application/pricing.types.js';
+import {
+  apiV2Error,
+  ApiV2RequestError,
+  apiV2ResponseFromLegacy,
+  isV2Record,
+  readApiV2Failure,
+  readApiV2Request,
+} from './api-v2.js';
 
 interface IHttpHandlerOptions {
   store: ITopupStore;
@@ -32,6 +40,55 @@ interface IHttpHandlerOptions {
 
 type TSend = (status: number, data: unknown, type?: string) => void;
 type TErrorDetails = { field?: string };
+type TApiV2Input = 'empty' | 'history' | 'login' | 'prices';
+interface IApiV2Route {
+  legacyMethod: 'GET' | 'POST' | 'PUT';
+  legacyRoute: string;
+  input: TApiV2Input;
+  requiresOrigin?: boolean;
+}
+
+const API_V2_ROUTES: Readonly<Record<string, IApiV2Route>> = {
+  '/api/v2/topwar-payment-estimates': {
+    legacyMethod: 'GET',
+    legacyRoute: '/api/topwar-payment-estimates',
+    input: 'empty',
+  },
+  '/api/v2/history': {
+    legacyMethod: 'GET',
+    legacyRoute: '/api/history',
+    input: 'history',
+  },
+  '/api/v2/session': {
+    legacyMethod: 'GET',
+    legacyRoute: '/api/session',
+    input: 'empty',
+  },
+  '/api/v2/login': {
+    legacyMethod: 'POST',
+    legacyRoute: '/api/login',
+    input: 'login',
+    requiresOrigin: true,
+  },
+  '/api/v2/logout': {
+    legacyMethod: 'POST',
+    legacyRoute: '/api/logout',
+    input: 'empty',
+    requiresOrigin: true,
+  },
+  '/api/v2/admin/prices/read': {
+    legacyMethod: 'GET',
+    legacyRoute: '/api/admin/prices',
+    input: 'empty',
+    requiresOrigin: true,
+  },
+  '/api/v2/admin/prices/update': {
+    legacyMethod: 'PUT',
+    legacyRoute: '/api/admin/prices',
+    input: 'prices',
+    requiresOrigin: true,
+  },
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -283,10 +340,18 @@ export async function createHttpHandler({
     req: IncomingMessage,
     res: ServerResponse,
     url: URL,
-    send: TSend,
+    sendResponse: TSend,
   ) {
-    const route = url.pathname;
-    const method = req.method;
+    const requestPath = url.pathname;
+    const apiV2 = requestPath.startsWith('/api/v2/');
+    const apiV2Route = apiV2 ? API_V2_ROUTES[requestPath] : undefined;
+    const route = apiV2Route?.legacyRoute ?? requestPath;
+    const method = apiV2Route?.legacyMethod ?? req.method;
+    let apiV2Data: unknown;
+    const send: TSend = apiV2
+      ? (status, data, type) =>
+          sendResponse(status, apiV2ResponseFromLegacy(status, data), type)
+      : sendResponse;
 
     const fail = (
       status: number,
@@ -297,6 +362,56 @@ export async function createHttpHandler({
 
       return true;
     };
+
+    if (apiV2 && !apiV2Route) {
+      return false;
+    }
+    if (apiV2Route && req.method !== 'POST') {
+      return fail(405, 'METHOD_NOT_ALLOWED');
+    }
+    if (apiV2Route?.requiresOrigin && !allowedOrigin(req, configuredOrigin)) {
+      return fail(403, 'ORIGIN_NOT_ALLOWED');
+    }
+    if (apiV2Route) {
+      try {
+        apiV2Data = await readApiV2Request(req);
+      } catch (error) {
+        const status = error instanceof ApiV2RequestError ? error.status : 400;
+
+        send(status, readApiV2Failure(error));
+
+        return true;
+      }
+
+      if (apiV2Route.input === 'empty') {
+        if (!isV2Record(apiV2Data) || Object.keys(apiV2Data).length !== 0) {
+          send(400, apiV2Error('INVALID_REQUEST'));
+
+          return true;
+        }
+      } else if (apiV2Route.input === 'history') {
+        if (
+          !isV2Record(apiV2Data) ||
+          (apiV2Data.range !== undefined &&
+            typeof apiV2Data.range !== 'string') ||
+          (apiV2Data.currency !== undefined &&
+            typeof apiV2Data.currency !== 'string')
+        ) {
+          send(400, apiV2Error('INVALID_RANGE_OR_CURRENCY'));
+
+          return true;
+        }
+      } else if (
+        apiV2Route.input === 'login' &&
+        (!isV2Record(apiV2Data) ||
+          typeof apiV2Data.username !== 'string' ||
+          typeof apiV2Data.password !== 'string')
+      ) {
+        send(400, apiV2Error('INVALID_REQUEST'));
+
+        return true;
+      }
+    }
 
     const auth = () => selectedSession(req, store, clock);
     const accessEvent = (
@@ -342,14 +457,22 @@ export async function createHttpHandler({
       } else if (route === '/api/session') {
         send(200, { authenticated: Boolean(await auth()) });
       } else if (route === '/api/history') {
-        const currency = url.searchParams.get('currency');
+        const currency = apiV2Route
+          ? isV2Record(apiV2Data) && typeof apiV2Data.currency === 'string'
+            ? apiV2Data.currency
+            : null
+          : url.searchParams.get('currency');
 
         if (currency && !/^[A-Z]{3}$/.test(currency)) {
           return fail(400, 'INVALID_RANGE_OR_CURRENCY');
         }
 
         const history = await pricing.history(
-          url.searchParams.get('range') ?? 'today',
+          (apiV2Route
+            ? isV2Record(apiV2Data) && typeof apiV2Data.range === 'string'
+              ? apiV2Data.range
+              : null
+            : url.searchParams.get('range')) ?? 'today',
         );
 
         if (!history) {
@@ -418,7 +541,7 @@ export async function createHttpHandler({
             return fail(429, 'TOO_MANY_ATTEMPTS');
           }
 
-          const body = await jsonBody(req);
+          const body = apiV2Route ? apiV2Data : await jsonBody(req);
           const password = isRecord(body) ? body.password : undefined;
           const candidate =
             typeof password === 'string' && password.length <= 1024
@@ -503,7 +626,7 @@ export async function createHttpHandler({
           }
 
           const next = await pricing.update(
-            await jsonBody(req),
+            apiV2Route ? apiV2Data : await jsonBody(req),
             expectedRevision,
             session.account,
             session.id,
