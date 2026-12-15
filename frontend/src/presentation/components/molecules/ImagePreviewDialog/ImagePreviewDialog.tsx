@@ -8,8 +8,11 @@ import type { IImagePreviewDialogProps } from './ImagePreviewDialog.types';
 
 export const ImagePreviewDialog = ({
   alt,
+  closeLabel,
+  downloadLabel,
   filename,
   open,
+  previewTitle,
   src,
   onClose,
 }: IImagePreviewDialogProps) => (
@@ -21,16 +24,16 @@ export const ImagePreviewDialog = ({
     open={open}
     onClose={onClose}
   >
-    <DialogTitle id="emoji-preview-title">Preview: {filename}</DialogTitle>
+    <DialogTitle id="emoji-preview-title">{previewTitle}</DialogTitle>
     <DialogContent className="emoji-preview-content">
       <img alt={alt} className="emoji-preview-image" src={src} />
     </DialogContent>
     <DialogActions className="emoji-preview-actions">
       <Button color="inherit" onClick={onClose}>
-        Close
+        {closeLabel}
       </Button>
       <Button component="a" download={filename} href={src} variant="contained">
-        Download original
+        {downloadLabel}
       </Button>
     </DialogActions>
   </Dialog>

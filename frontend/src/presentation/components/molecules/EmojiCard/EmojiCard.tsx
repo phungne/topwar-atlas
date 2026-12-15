@@ -7,12 +7,13 @@ import type { IEmojiCardProps } from './EmojiCard.types';
 export const EmojiCard = ({
   alt,
   filename,
+  previewLabel,
   src,
   onSelect,
 }: IEmojiCardProps) => (
   <Card className="emoji-gallery-card" component="article" elevation={0}>
     <CardActionArea
-      aria-label={`Preview ${filename}`}
+      aria-label={previewLabel}
       className="emoji-gallery-card-action"
       onClick={onSelect}
     >

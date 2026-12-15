@@ -5,10 +5,50 @@ import {
 } from '@tanstack/react-router';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import i18next from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { routeTree } from '../../../routeTree.gen';
 import { EmojiGallery } from '../emojiGallery/EmojiGallery';
+
+const english = {
+  close: 'Close',
+  downloadOriginal: 'Download original',
+  emojiCollection: '836 collection',
+  emojiCollectionLabel: '836 emoji collection',
+  emojiGallery: 'Emoji gallery',
+  emojiGalleryIntro: 'Choose an image to preview and download.',
+  emojiImageAlt: '836 emoji {{number}}',
+  emojiPreview: 'Preview {{filename}}',
+  emojiPreviewTitle: 'Preview: {{filename}}',
+};
+
+const vietnamese = {
+  close: 'Đóng',
+  downloadOriginal: 'Tải tệp gốc',
+  emojiCollection: 'Bộ sưu tập 836',
+  emojiCollectionLabel: 'Bộ sưu tập emoji 836',
+  emojiGallery: 'Thư viện emoji',
+  emojiGalleryIntro: 'Chọn một hình để xem trước và tải xuống.',
+  emojiImageAlt: 'Emoji 836 số {{number}}',
+  emojiPreview: 'Xem trước {{filename}}',
+  emojiPreviewTitle: 'Xem trước: {{filename}}',
+};
+
+beforeAll(async () => {
+  await i18next.use(initReactI18next).init({
+    lng: 'en-US',
+    resources: {
+      'en-US': { translation: english },
+      'vi-VN': { translation: vietnamese },
+    },
+  });
+});
+
+afterEach(async () => {
+  await i18next.changeLanguage('en-US');
+});
 
 describe('emoji gallery', () => {
   it('renders every asset once in numeric order at the public route', async () => {
@@ -89,6 +129,32 @@ describe('emoji gallery', () => {
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible();
     expect(
       within(dialog).getByRole('link', { name: 'Download original' }),
+    ).toBeVisible();
+  });
+
+  it('renders the gallery and preview controls in Vietnamese', async () => {
+    const user = userEvent.setup();
+
+    await i18next.changeLanguage('vi-VN');
+    render(<EmojiGallery />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Thư viện emoji' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('region', { name: 'Bộ sưu tập emoji 836' }),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Xem trước 10.png' }));
+    const dialog = screen.getByRole('dialog', {
+      name: 'Xem trước: 10.png',
+    });
+
+    expect(
+      within(dialog).getByRole('img', { name: 'Emoji 836 số 10' }),
+    ).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Đóng' })).toBeVisible();
+    expect(
+      within(dialog).getByRole('link', { name: 'Tải tệp gốc' }),
     ).toBeVisible();
   });
 });
