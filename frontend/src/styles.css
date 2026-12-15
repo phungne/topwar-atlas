@@ -23,6 +23,124 @@ body {
   min-width: 320px;
   min-height: 100vh;
 }
+
+.emoji-gallery-page,
+.emoji-gallery-page *,
+.emoji-preview-dialog,
+.emoji-preview-dialog * {
+  box-sizing: border-box;
+}
+
+.emoji-gallery-page {
+  min-height: 100vh;
+  padding: clamp(1rem, 4vw, 3rem);
+  overflow-x: hidden;
+  background:
+    radial-gradient(
+      circle at top left,
+      var(--dashboard-primary-soft),
+      transparent 34rem
+    ),
+    var(--dashboard-canvas);
+  color: var(--dashboard-ink);
+}
+
+.emoji-gallery-header,
+.emoji-gallery-grid {
+  width: 100%;
+  max-width: 78rem;
+  margin-inline: auto;
+}
+
+.emoji-gallery-header {
+  margin-bottom: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.emoji-gallery-eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--dashboard-primary);
+  font-size: 0.8rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.emoji-gallery-header h1 {
+  margin: 0;
+  font-size: clamp(2rem, 7vw, 4rem);
+  line-height: 1;
+}
+
+.emoji-gallery-header p:last-child {
+  max-width: 38rem;
+  margin: 0.85rem 0 0;
+  color: var(--dashboard-muted);
+  line-height: 1.6;
+}
+
+.emoji-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: clamp(0.75rem, 2vw, 1.25rem);
+}
+
+.emoji-gallery-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--dashboard-line);
+  border-radius: 1.25rem !important;
+  background: var(--dashboard-surface);
+  box-shadow: 0 12px 30px rgb(36 45 96 / 6%) !important;
+}
+
+.emoji-gallery-card-action {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch !important;
+  padding: 0.75rem;
+}
+
+.emoji-gallery-card-image {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain !important;
+  border-radius: 0.8rem;
+  background: linear-gradient(135deg, #fff, var(--dashboard-primary-soft));
+}
+
+.emoji-gallery-card-label {
+  padding: 0.75rem 0.25rem 0.15rem;
+  font-weight: 700;
+}
+
+.emoji-preview-content {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(0.75rem, 3vw, 1.5rem) !important;
+  background: var(--dashboard-canvas);
+}
+
+.emoji-preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: min(65vh, 42rem);
+  object-fit: contain;
+}
+
+.emoji-preview-actions {
+  flex-wrap: wrap;
+  padding: 0.75rem 1.5rem 1.25rem !important;
+}
+
+@media (max-width: 420px) {
+  .emoji-preview-actions > * {
+    flex: 1 1 100%;
+    margin-inline: 0 !important;
+  }
+}
 button,
 input,
 select {

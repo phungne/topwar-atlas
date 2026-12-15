@@ -536,7 +536,10 @@ export async function createHttpHandler({
       return true;
     }
 
-    if (method === 'GET' && (route === '/' || route === '/gold')) {
+    if (
+      method === 'GET' &&
+      (route === '/' || route === '/836' || route === '/gold')
+    ) {
       const session = await auth();
       const token = visitToken(req);
       const sessionId = session?.id ?? digest(token);
@@ -573,7 +576,9 @@ export async function createHttpHandler({
     }
     if (
       method === 'GET' &&
-      (/^\/assets\/[a-zA-Z0-9_.-]+\.[a-z0-9]+$/.test(route) ||
+      (/^\/assets\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.[a-z0-9]+$/.test(
+        route,
+      ) ||
         /^\/locales\/(?:vi-VN|en-US)\/translation\.json$/.test(route))
     ) {
       const extension = route.split('.').pop();

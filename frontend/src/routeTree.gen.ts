@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as R836RouteImport } from './routes/836'
 import { Route as GoldRouteImport } from './routes/gold'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const R836Route = R836RouteImport.update({
+  id: '/836',
+  path: '/836',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GoldRoute = GoldRouteImport.update({
@@ -25,27 +31,31 @@ const GoldRoute = GoldRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/836': typeof R836Route
   '/gold': typeof GoldRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/836': typeof R836Route
   '/gold': typeof GoldRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/836': typeof R836Route
   '/gold': typeof GoldRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/gold'
+  fullPaths: '/' | '/836' | '/gold'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/gold'
-  id: '__root__' | '/' | '/gold'
+  to: '/' | '/836' | '/gold'
+  id: '__root__' | '/' | '/836' | '/gold'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  R836Route: typeof R836Route
   GoldRoute: typeof GoldRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/836': {
+      id: '/836'
+      path: '/836'
+      fullPath: '/836'
+      preLoaderRoute: typeof R836RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gold': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  R836Route: R836Route,
   GoldRoute: GoldRoute,
 }
 export const routeTree = rootRouteImport

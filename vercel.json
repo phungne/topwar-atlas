@@ -15,6 +15,7 @@
       "src": "^/index\\.html$",
       "dest": "/api/runtime?__atlas_route=/index.html"
     },
+    { "src": "^/836$", "dest": "/api/runtime?__atlas_route=/836" },
     {
       "src": "^/api/(?!runtime$)(.*)$",
       "dest": "/api/runtime?__atlas_route=/api/$1"
