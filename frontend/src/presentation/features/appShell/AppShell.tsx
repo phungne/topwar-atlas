@@ -3,6 +3,7 @@ import {
   ChartNoAxesCombined,
   ChevronRight,
   Coins,
+  Images,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -157,6 +158,19 @@ export const AppShell = ({
             >
               <Coins aria-hidden="true" size={20} />
               <span>{t('gold')}</span>
+              <ChevronRight
+                aria-hidden="true"
+                className="dashboard-nav-arrow"
+                size={16}
+              />
+            </Link>
+            <Link
+              aria-label={t('emojiGallery')}
+              title={sidebarCollapsed ? t('emojiGallery') : undefined}
+              to="/836"
+            >
+              <Images aria-hidden="true" size={20} />
+              <span>{t('emojiGallery')}</span>
               <ChevronRight
                 aria-hidden="true"
                 className="dashboard-nav-arrow"

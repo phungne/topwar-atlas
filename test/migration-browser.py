@@ -210,11 +210,14 @@ def smoke(url):
         expect(results.get_by_role("columnheader", name="Nguồn", exact=True)).to_have_count(0)
         expect(page.get_by_role("heading", name="Tìm phương án nạp phù hợp")).to_be_visible()
         history_link = page.get_by_role("link", name="Lịch sử giá")
+        emoji_link = page.get_by_role("link", name="Thư viện emoji")
         if page.get_by_role("button", name="Thu gọn menu").count():
             page.get_by_role("button", name="Thu gọn menu").click()
             expect(history_link).to_be_hidden()
         page.get_by_role("button", name="Mở rộng menu").click()
         expect(page.get_by_role("link", name="Lịch sử giá")).to_be_visible()
+        expect(emoji_link).to_be_visible()
+        expect(emoji_link).to_have_attribute("href", "/836")
         page.set_viewport_size({"width": 1440, "height": 900})
         sidebar = page.locator(".dashboard-sidebar")
         expanded_width = sidebar.bounding_box()["width"]
@@ -222,6 +225,8 @@ def smoke(url):
         page.get_by_role("button", name="Thu gọn menu").press("Enter")
         expect(page.get_by_role("button", name="Mở rộng menu")).to_have_attribute("aria-expanded", "false")
         expect(page.get_by_role("link", name="Lịch sử giá")).to_be_visible()
+        expect(emoji_link).to_be_visible()
+        expect(emoji_link).to_have_attribute("title", "Thư viện emoji")
         assert sidebar.bounding_box()["width"] < expanded_width
         page.get_by_role("button", name="Mở rộng menu").click()
         page.set_viewport_size({"width": 390, "height": 844})
@@ -415,6 +420,9 @@ def smoke(url):
         expect(page.locator('nav a[href^="/gold"]')).to_have_attribute("aria-current", "page")
         expect(gold.get_by_role("button", name="Tính toán")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        page.get_by_role("link", name="Emoji gallery").click()
+        expect(page).to_have_url(f"{url}/836")
+        expect(page.get_by_role("heading", name="Emoji gallery")).to_be_visible()
         assert not page_errors, f"Browser raised errors: {page_errors}"
         check_history_chart_rendering(browser, url)
         browser.close()
