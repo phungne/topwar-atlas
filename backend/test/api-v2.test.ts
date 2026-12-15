@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { createRuntimeHandler } from '../../api/runtime.js';
 import { currencies } from '../../public/engine.mjs';
 import { FX_ENDPOINTS } from '../../test/fixtures/fx-endpoints.js';
+import type { IApiV2Response } from '../adapters/api-v2.types.js';
 import { validatePrices } from '../domain/prices.js';
 import { buildServer } from '../index.js';
 
@@ -38,7 +39,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function envelope(data: unknown) {
+function envelope(data: unknown): IApiV2Response {
   return {
     data,
     errorCode: null,

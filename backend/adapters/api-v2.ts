@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 
+import type { IApiV2Response } from './api-v2.types.js';
+
 const ERROR_FIELDS = [
   'errorCode',
   'errorMessage',
@@ -7,14 +9,6 @@ const ERROR_FIELDS = [
   'error3rdMsg',
 ] as const;
 const MAX_JSON_BODY_BYTES = 1_048_576;
-
-export interface IApiV2Response {
-  data: unknown;
-  errorCode: string | null;
-  errorMessage: string | null;
-  error3rdParty: string | null;
-  error3rdMsg: string | null;
-}
 
 export class ApiV2RequestError extends Error {
   constructor(
