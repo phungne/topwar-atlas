@@ -458,6 +458,87 @@ test('Frankfurter request errors still allow Open ER fallback; provider errors a
     },
   ));
 
+test('payment transport keeps GET timeouts, parses before HTTP status, and sanitizes JSON failures', async () => {
+  const timeout = AbortSignal.timeout;
+  const originalLog = console.log;
+  const timeouts: number[] = [];
+  const requests: Array<{
+    url: string;
+    options?: RequestInit | undefined;
+  }> = [];
+  const logs: string[] = [];
+
+  AbortSignal.timeout = (milliseconds) => {
+    timeouts.push(milliseconds);
+
+    return timeout(milliseconds);
+  };
+  console.log = (...values: unknown[]) => {
+    logs.push(values.map(String).join(' '));
+  };
+
+  try {
+    await withPaymentServer(
+      {
+        fetcher: async (url, options) => {
+          requests.push({ url, options });
+
+          if (String(url).startsWith('https://api.frankfurter.dev/')) {
+            return {
+              ok: false,
+              status: 503,
+              json: async () => {
+                throw new SyntaxError('sensitive provider response');
+              },
+            };
+          }
+          return { ok: true, json: async () => openErPayload() };
+        },
+      },
+      async (url) => {
+        const response = await fetch(url + endpoint);
+        const body = requirePaymentBody(await response.json());
+        const usd = optionFor(body, 'USD');
+        const frankfurterLog = logs.find(
+          (entry) =>
+            entry.includes('"event":"fx_http_response"') &&
+            entry.includes('"error":"SyntaxError"'),
+        );
+
+        assert.equal(response.status, 200);
+        assert.equal(requireEvidence(usd).selectedProvider, 'Open ER');
+        assert.equal(requests.length, 2);
+        assert.match(
+          requests[0]?.url ?? '',
+          /^https:\/\/api\.frankfurter\.dev\//,
+        );
+        assert.match(requests[1]?.url ?? '', /^https:\/\/open\.er-api\.com\//);
+        assert.deepEqual(
+          requests.map((request) => request.options?.method),
+          ['GET', 'GET'],
+        );
+        assert.ok(
+          requests.every(
+            (request) => request.options?.signal instanceof AbortSignal,
+          ),
+        );
+        assert.deepEqual(timeouts, [8000, 8000]);
+        assert.ok(frankfurterLog);
+        assert.ok(!frankfurterLog.includes('sensitive provider response'));
+        assert.ok(
+          !JSON.stringify(body).includes('sensitive provider response'),
+        );
+        assert.ok(
+          logs.every((entry) => !entry.includes('sensitive provider response')),
+        );
+      },
+    );
+  } finally {
+    AbortSignal.timeout = timeout;
+    console.log = originalLog;
+  }
+});
+
 test('Open ER result/base and positive finite rate validation leave unusable currencies unavailable', async () => {
   const invalidResponses = [
     { result: 'error', base_code: 'EUR', rates: { VND: 28000, USD: 1 } },

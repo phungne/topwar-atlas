@@ -149,10 +149,25 @@ function render(){
 }
 
 function apiErrorMessage(body,status){
- if(body?.error?.code==='PRICE_DATA_UNAVAILABLE')return 'Thiếu dữ liệu giá gói hợp lệ trong price_v2.json.';
- if(body?.error?.code==='GOLD_DATA_UNAVAILABLE')return 'Dữ liệu giá Gold chưa sẵn sàng hoặc không hợp lệ.';
+ const code=body?.errorCode??body?.error?.code;
+ if(code==='PRICE_DATA_UNAVAILABLE')return 'Thiếu dữ liệu giá gói hợp lệ trong price_v2.json.';
+ if(code==='GOLD_DATA_UNAVAILABLE')return 'Dữ liệu giá Gold chưa sẵn sàng hoặc không hợp lệ.';
  if(status>=500)return 'Máy chủ hoặc nguồn tỷ giá tạm thời không khả dụng.';
  return 'Không thể tải dữ liệu hợp lệ.';
+}
+
+function apiV2Data(body){
+ const fields=['errorCode','errorMessage','error3rdParty','error3rdMsg'];
+ if(!body||typeof body!=='object'||Array.isArray(body)||!Object.hasOwn(body,'data')
+   ||fields.some(field=>!Object.hasOwn(body,field)
+    ||(body[field]!==null&&typeof body[field]!=='string'))){
+  throw Error('INVALID_RESPONSE');
+ }
+ if(typeof body.errorCode==='string'){
+  throw Object.assign(Error(body.errorCode),{apiFailure:true});
+ }
+ if(fields.slice(1).some(field=>body[field]!==null))throw Error('INVALID_RESPONSE');
+ return body.data;
 }
 
 async function refresh(){
@@ -162,11 +177,20 @@ async function refresh(){
  setStatus(currentData?'warn':'',currentData?'Đang cập nhật; kết quả hiện tại vẫn được giữ lại.':'Đang tải giá Gold và tỷ giá…');
  setBusy();
  try{
-  const response=await fetch('/api/gold-prices',{method:'GET',headers:{Accept:'application/json'},cache:'no-store'});
+  const response=await fetch('/api/v2/gold-prices',{
+   method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},
+   body:JSON.stringify({data:{},errorCode:null,errorMessage:null,error3rdParty:null,error3rdMsg:null}),
+   cache:'no-store'
+  });
   const body=await response.json().catch(()=>null);
+  let payload;
+  try{payload=apiV2Data(body);}
+  catch(error){
+   if(error?.apiFailure)throw Object.assign(Error(apiErrorMessage(body,response.status)),{apiFailure:true});
+   throw error;
+  }
   if(!response.ok)throw Object.assign(Error(apiErrorMessage(body,response.status)),{apiFailure:true});
-  if(!body)throw Error('INVALID_RESPONSE');
-  currentData=normalizeGoldResponse(body);
+  currentData=normalizeGoldResponse(payload);
   refreshFailure=null;
   $('source-date').textContent=`Ghi nhận: ${formatTime(currentData.observedAt)}`;
   $('source-panel').hidden=false;
