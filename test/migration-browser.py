@@ -423,6 +423,8 @@ def smoke(url):
         page.get_by_role("link", name="Emoji gallery").click()
         expect(page).to_have_url(f"{url}/836")
         expect(page.get_by_role("heading", name="Emoji gallery")).to_be_visible()
+        expect(page.locator(".dashboard-shell")).to_be_visible()
+        expect(page.locator('nav a[href="/836"]')).to_have_attribute("aria-current", "page")
         assert not page_errors, f"Browser raised errors: {page_errors}"
         check_history_chart_rendering(browser, url)
         browser.close()

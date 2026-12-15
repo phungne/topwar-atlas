@@ -16,7 +16,7 @@ export const EmojiGallery = () => {
   };
 
   return (
-    <main className="emoji-gallery-page">
+    <div className="emoji-gallery-page">
       <header className="emoji-gallery-header">
         <p className="emoji-gallery-eyebrow">{t('emojiCollection')}</p>
         <h1>{t('emojiGallery')}</h1>
@@ -55,6 +55,6 @@ export const EmojiGallery = () => {
           onClose={closePreview}
         />
       ) : null}
-    </main>
+    </div>
   );
 };

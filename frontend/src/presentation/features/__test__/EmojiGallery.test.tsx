@@ -62,6 +62,12 @@ describe('emoji gallery', () => {
     });
     const images = within(gallery).getAllByRole('img');
 
+    expect(document.querySelector('.dashboard-shell')).toBeInTheDocument();
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Emoji gallery' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect(images).toHaveLength(11);
     expect(images.map((image) => image.getAttribute('src'))).toEqual(
       Array.from({ length: 11 }, (_, index) => `/assets/836/${index + 1}.png`),

@@ -32,16 +32,9 @@ body {
 }
 
 .emoji-gallery-page {
-  min-height: 100vh;
-  padding: clamp(1rem, 4vw, 3rem);
+  width: 100%;
+  min-width: 0;
   overflow-x: hidden;
-  background:
-    radial-gradient(
-      circle at top left,
-      var(--dashboard-primary-soft),
-      transparent 34rem
-    ),
-    var(--dashboard-canvas);
   color: var(--dashboard-ink);
 }
 

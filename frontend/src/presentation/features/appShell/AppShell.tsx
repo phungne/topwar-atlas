@@ -28,6 +28,7 @@ import {
   DEFAULT_RANGE,
 } from '../../Router/Router/Router.constants';
 import { mergeClass } from '../../utils/MergeClass/mergeClass';
+import { EmojiGallery } from '../emojiGallery/EmojiGallery';
 import { GoldCalculator } from '../gold/GoldCalculator';
 import type { IAppShellProps } from './AppShell.types';
 
@@ -165,7 +166,9 @@ export const AppShell = ({
               />
             </Link>
             <Link
+              aria-current={view === 'emoji' ? 'page' : undefined}
               aria-label={t('emojiGallery')}
+              className={view === 'emoji' ? 'selected-link' : undefined}
               title={sidebarCollapsed ? t('emojiGallery') : undefined}
               to="/836"
             >
@@ -201,6 +204,7 @@ export const AppShell = ({
           )}
           {view === APP_VIEWS.ADMIN && <Admin />}
           {view === 'gold' && <GoldCalculator title={t('gold')} />}
+          {view === 'emoji' && <EmojiGallery />}
         </Suspense>
       </main>
     </div>
