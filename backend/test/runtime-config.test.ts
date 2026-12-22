@@ -53,10 +53,9 @@ test('capture Basic authorization accepts only the configured token', () => {
 
   assert.equal(captureBasicHeaderMatches(`Basic ${valid}`, env), true);
   assert.equal(captureBasicHeaderMatches(undefined, env), false);
-  assert.throws(
-    () => captureBasicHeaderMatches(undefined, {}),
-    { code: RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED },
-  );
+  assert.throws(() => captureBasicHeaderMatches(undefined, {}), {
+    code: RUNTIME_ERROR.CAPTURE_BASIC_TOKEN_CONFIGURATION_REQUIRED,
+  });
   assert.equal(
     captureBasicHeaderMatches(
       `Basic ${Buffer.from('capture:wrong').toString('base64')}`,

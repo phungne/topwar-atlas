@@ -17,6 +17,21 @@ import {
 import type { TEstimate, TSnapshot } from '../application/pricing.types.js';
 import { estimatePackages, validatePrices } from '../domain/prices.js';
 import { readFxEndpoints } from '../runtime-config.js';
+import {
+  apiV2Error,
+  ApiV2RequestError,
+  apiV2ResponseFromLegacy,
+  isV2Record,
+  readApiV2Failure,
+  readApiV2Request,
+} from './api-v2.js';
+import {
+  createFxProviderAdapter,
+  type IFxProviderEndpoints,
+  type IProviderValue,
+  type TFxFetcher,
+  type TProviderRate,
+} from './fx-provider.js';
 const files: Readonly<Record<string, string>> = {
   '/': 'index.html',
   '/app.mjs': 'app.mjs',
@@ -27,6 +42,11 @@ const files: Readonly<Record<string, string>> = {
   '/gold.mjs': 'gold.mjs',
   '/gold-engine.mjs': 'gold-engine.mjs',
   '/gold.css': 'gold.css',
+};
+const API_V2_LEGACY_ROUTES: Readonly<Record<string, string>> = {
+  '/api/v2/rates': '/api/rates',
+  '/api/v2/gold-prices': '/api/gold-prices',
+  '/api/v2/topwar-cheapest-daily': '/api/topwar-cheapest-daily',
 };
 const MAX_TOPWAR_BYTES = 1024 * 1024;
 const MAX_PRICE_BYTES = 1024 * 1024;
@@ -245,11 +265,6 @@ type TProviderStatus =
   | 'error'
   | 'usable'
   | 'not-requested';
-type TProviderRate =
-  | { status: 'usable'; rate: number }
-  | { status: 'invalid' }
-  | { status: 'missing' }
-  | { status: 'error' };
 interface IProviderAttempt {
   status: TProviderStatus;
   attemptedAt: string | null;
@@ -280,12 +295,6 @@ interface IPaymentRate {
   vndPerUnit: number | null;
   fxLastUpdatedAt: string | null;
   fxEvidence: IPaymentFxEvidence | null;
-}
-interface IProviderValue {
-  provider: string;
-  rate: number;
-  stale: boolean;
-  date?: string;
 }
 interface ITopWarObservation {
   status: string;
@@ -320,21 +329,8 @@ interface IRateResponse {
 
 interface ICreateServerOptions {
   clock?: () => number;
-  fetcher?:
-    | ((
-        url: string,
-        options?: RequestInit,
-      ) => Promise<
-        Pick<Response, 'ok'> & { status?: number; json(): Promise<unknown> }
-      >)
-    | undefined;
-  fxEndpoints?:
-    | {
-        ecb?: string | undefined;
-        frankfurter?: string | undefined;
-        openExchangeRate?: string | undefined;
-      }
-    | undefined;
+  fetcher?: TFxFetcher | undefined;
+  fxEndpoints?: IFxProviderEndpoints | undefined;
   goldDataPath?: URL;
   handleRequest?: (
     request: IncomingMessage,
@@ -361,19 +357,6 @@ export function createServer({
   onEstimator,
   fxEndpoints = readFxEndpoints(process.env),
 }: ICreateServerOptions = {}) {
-  function frankfurterUrl(base: string, quotes: string) {
-    if (!fxEndpoints.frankfurter) {
-      throw Error('FX_PROVIDER_NOT_CONFIGURED');
-    }
-
-    const url = new URL(fxEndpoints.frankfurter);
-    url.search = new URLSearchParams({ base, quotes })
-      .toString()
-      .replaceAll('%2C', ',');
-
-    return url.href;
-  }
-
   const cache = new Map<string, IRateResponse>(),
     pending = new Map<string, Promise<IRateResponse>>();
   const topWarCache: {
@@ -407,6 +390,14 @@ export function createServer({
   function safeLog(event: string, fields: Record<string, unknown> = {}) {
     console.log(JSON.stringify({ event, ...fields }));
   }
+
+  const fxProvider = createFxProviderAdapter({
+    clock,
+    endpoints: fxEndpoints,
+    fetcher,
+    log: safeLog,
+  });
+
   async function loadPaymentPriceData() {
     let handle;
 
@@ -551,54 +542,6 @@ export function createServer({
       if (handle) {
         await handle.close();
       }
-    }
-  }
-  async function fetchJson(url: string | undefined): Promise<unknown> {
-    if (!url) {
-      throw Error('FX_PROVIDER_NOT_CONFIGURED');
-    }
-
-    const startedAt = clock();
-
-    try {
-      const response = await fetcher(url, {
-        method: 'GET',
-        signal: AbortSignal.timeout(8000),
-      });
-      const payload = await response.json();
-      const payloadObject =
-        payload !== null &&
-        typeof payload === 'object' &&
-        !Array.isArray(payload);
-
-      safeLog('fx_http_response', {
-        host: URL.parse(url)?.host ?? null,
-        ok: response.ok,
-        status: response.status,
-        durationMs: clock() - startedAt,
-        payloadShape: payloadObject
-          ? 'object'
-          : Array.isArray(payload)
-            ? 'array'
-            : 'other',
-        payloadKeys: payloadObject
-          ? Object.keys(payload).slice(0, 20)
-          : [],
-      });
-
-      if (!response.ok) {
-        throw Error('UPSTREAM_UNAVAILABLE');
-      }
-      return payload;
-    } catch (error) {
-      safeLog('fx_http_response', {
-        host: URL.parse(url)?.host ?? null,
-        ok: false,
-        status: null,
-        durationMs: clock() - startedAt,
-        error: error instanceof Error ? error.name : 'ERROR',
-      });
-      throw error;
     }
   }
   async function readTopWarDocument() {
@@ -751,290 +694,6 @@ export function createServer({
 
     return task;
   }
-  function parseFrankfurter(payload: unknown) {
-    const provider = 'Frankfurter';
-    const values: Record<string, IProviderValue> = {};
-
-    if (isObject(payload) && isObject(payload.rates)) {
-      const base = String(payload.base || '');
-
-      for (const [currency, value] of Object.entries(payload.rates)) {
-        if (
-          !currencies.includes(currency) ||
-          !Number.isFinite(Number(value)) ||
-          Number(value) <= 0
-        ) {
-          continue;
-        }
-
-        const r =
-          base && base.toUpperCase() !== BASE_CURRENCY
-            ? Number(value)
-            : 1 / Number(value);
-
-        if (base && base.toUpperCase() !== BASE_CURRENCY) {
-          const vnd = Number(payload.rates.VND ?? payload.rates.vnd);
-
-          if (vnd && currency.toUpperCase() !== BASE_CURRENCY) {
-            values[currency] = {
-              provider,
-              rate: vnd / Number(value),
-              stale: false,
-            };
-          }
-        } else {
-          values[currency] = { provider, rate: r, stale: false };
-        }
-      }
-    }
-    if (isArray(payload)) {
-      for (const r of payload) {
-        if (
-          isObject(r) &&
-          r.base &&
-          typeof r.quote === 'string' &&
-          currencies.includes(r.quote) &&
-          Number.isFinite(Number(r.rate)) &&
-          Number(r.rate) > 0
-        ) {
-          values[r.quote] = {
-            provider,
-            rate:
-              r.base === BASE_CURRENCY ? 1 / Number(r.rate) : Number(r.rate),
-            stale: false,
-          };
-        }
-      }
-    }
-    return values;
-  }
-  function parseEcbSdmx(payload: unknown): Record<string, IProviderValue> {
-    const boundedEntries = (
-      value: Record<string, unknown>,
-      maximum: number,
-    ) => {
-      const entries: Array<[string, unknown]> = [];
-
-      for (const key in value) {
-        if (!Object.hasOwn(value, key)) {
-          continue;
-        }
-        if (entries.length >= maximum) {
-          return null;
-        }
-
-        entries.push([key, value[key]]);
-      }
-      return entries;
-    };
-
-    if (
-      !isObject(payload) ||
-      !isObject(payload.structure) ||
-      !isObject(payload.structure.dimensions)
-    ) {
-      return {};
-    }
-
-    const seriesDimensions: unknown = payload.structure.dimensions.series;
-    const observationDimensions: unknown =
-      payload.structure.dimensions.observation;
-    const dataSets: unknown = payload.dataSets;
-
-    if (
-      !isArray(seriesDimensions) ||
-      !isArray(observationDimensions) ||
-      !isArray(dataSets) ||
-      dataSets.length !== 1
-    ) {
-      return {};
-    }
-    if (seriesDimensions.length > 16 || observationDimensions.length > 8) {
-      return {};
-    }
-
-    const dimensions = seriesDimensions
-      .map((dimension, position) => {
-        if (
-          !isObject(dimension) ||
-          typeof dimension.id !== 'string' ||
-          !isArray(dimension.values) ||
-          dimension.values.length > currencies.length + 8
-        ) {
-          return null;
-        }
-
-        const keyPosition =
-          typeof dimension.keyPosition === 'number' &&
-          Number.isInteger(dimension.keyPosition)
-            ? dimension.keyPosition
-            : position;
-
-        if (keyPosition < 0 || keyPosition >= seriesDimensions.length) {
-          return null;
-        }
-        return {
-          id: dimension.id,
-          keyPosition,
-          values: dimension.values,
-        };
-      })
-      .filter((dimension) => dimension !== null);
-
-    if (
-      dimensions.length !== seriesDimensions.length ||
-      new Set(dimensions.map((d) => d.keyPosition)).size !== dimensions.length
-    ) {
-      return {};
-    }
-
-    const byId = Object.fromEntries(dimensions.map((d) => [d.id, d]));
-    const currencyDimension = byId.CURRENCY,
-      denomDimension = byId.CURRENCY_DENOM;
-    const requiredDimensions = ['FREQ', 'EXR_TYPE', 'EXR_SUFFIX'];
-
-    if (
-      !currencyDimension ||
-      !denomDimension ||
-      requiredDimensions.some((id) => !byId[id])
-    ) {
-      return {};
-    }
-
-    const timeDimension = observationDimensions.find(
-      (d): d is Record<string, unknown> =>
-        isObject(d) && d.id === 'TIME_PERIOD',
-    );
-
-    if (
-      !timeDimension ||
-      !isArray(timeDimension.values) ||
-      timeDimension.values.length > 64
-    ) {
-      return {};
-    }
-
-    const dataSet: unknown = dataSets[0];
-    const series = isObject(dataSet) ? dataSet.series : undefined;
-
-    if (!isObject(series)) {
-      return {};
-    }
-
-    const seriesEntries = boundedEntries(series, 128);
-
-    if (!seriesEntries) {
-      return {};
-    }
-
-    const observationsByCurrency = new Map<string, Map<string, number>>();
-
-    for (const [key, record] of seriesEntries) {
-      if (typeof key !== 'string' || key.length > 128 || !isObject(record)) {
-        continue;
-      }
-
-      const positions = key.split(':');
-
-      if (
-        positions.length !== dimensions.length ||
-        positions.some((value) => !/^\d{1,4}$/.test(value))
-      ) {
-        continue;
-      }
-      const dimensionValue = (id: string): string | undefined => {
-        const dimension = byId[id];
-        const value =
-          dimension?.values[Number(positions[dimension.keyPosition])];
-
-        return isObject(value) && typeof value.id === 'string'
-          ? value.id
-          : undefined;
-      };
-
-      const currency = dimensionValue('CURRENCY');
-
-      if (
-        !currency ||
-        (currency !== BASE_CURRENCY && !currencies.includes(currency)) ||
-        dimensionValue('CURRENCY_DENOM') !== 'EUR' ||
-        dimensionValue('FREQ') !== 'D' ||
-        dimensionValue('EXR_TYPE') !== 'SP00' ||
-        dimensionValue('EXR_SUFFIX') !== 'A'
-      ) {
-        continue;
-      }
-
-      const observations = record.observations;
-
-      if (!isObject(observations)) {
-        continue;
-      }
-
-      const entries = boundedEntries(observations, 64);
-
-      if (!entries) {
-        continue;
-      }
-
-      let dated = observationsByCurrency.get(currency);
-
-      if (!dated) {
-        dated = new Map();
-        observationsByCurrency.set(currency, dated);
-      }
-      for (const [index, observation] of entries) {
-        if (!/^\d{1,3}$/.test(index)) {
-          continue;
-        }
-
-        const time: unknown = timeDimension.values[Number(index)];
-        const date = isObject(time) ? time.id : undefined;
-        const rate = Array.isArray(observation) ? Number(observation[0]) : NaN;
-
-        if (
-          typeof date !== 'string' ||
-          !isValidIsoDate(date) ||
-          !Number.isFinite(rate) ||
-          rate <= 0
-        ) {
-          continue;
-        }
-
-        dated.set(date, rate);
-      }
-    }
-
-    const vnd = observationsByCurrency.get(BASE_CURRENCY);
-
-    if (!vnd) {
-      return {};
-    }
-
-    const values: Record<string, IProviderValue> = {};
-
-    for (const [currency, dated] of observationsByCurrency) {
-      if (currency === BASE_CURRENCY) {
-        continue;
-      }
-
-      const commonDates = [...dated.keys()]
-        .filter((date) => vnd.has(date))
-        .sort();
-      const date = commonDates.at(-1);
-
-      if (!date) {
-        continue;
-      }
-
-      const rate = (vnd.get(date) ?? NaN) / (dated.get(date) ?? NaN);
-
-      if (Number.isFinite(rate) && rate > 0) {
-        values[currency] = { provider: 'ECB', rate, stale: false, date };
-      }
-    }
-    return values;
-  }
 
   const paymentProviders = { frankfurter: 'Frankfurter', openEr: 'Open ER' };
   const emptyProviderAttempt = (status: TProviderStatus): IProviderAttempt => ({
@@ -1050,108 +709,6 @@ export function createServer({
     vndPerUnit: number | null = null,
   ): IProviderAttempt => ({ status, attemptedAt, completedAt, vndPerUnit });
 
-  function frankfurterRatesByCurrency(
-    payload: unknown,
-    requestedCurrencies: string[],
-  ): Map<string, TProviderRate> {
-    const raw = new Map<string, TProviderRate>();
-    let validEnvelope = false;
-
-    if (isArray(payload)) {
-      validEnvelope = true;
-
-      for (const row of payload) {
-        if (
-          isObject(row) &&
-          row.quote &&
-          requestedCurrencies.includes(String(row.quote).toUpperCase())
-        ) {
-          const currency = String(row.quote).toUpperCase();
-
-          if (
-            String(row.base ?? '').toUpperCase() !== 'EUR' ||
-            !positive(row.rate)
-          ) {
-            raw.set(currency, { status: 'invalid' });
-          } else if (!raw.has(currency)) {
-            raw.set(currency, { status: 'usable', rate: row.rate });
-          }
-        }
-      }
-    } else if (
-      isObject(payload) &&
-      String(payload.base ?? '').toUpperCase() === 'EUR' &&
-      isObject(payload.rates)
-    ) {
-      validEnvelope = true;
-
-      for (const currency of requestedCurrencies) {
-        if (Object.hasOwn(payload.rates, currency)) {
-          const rate = payload.rates[currency];
-          raw.set(
-            currency,
-            positive(rate) ? { status: 'usable', rate } : { status: 'invalid' },
-          );
-        }
-      }
-    }
-
-    if (!validEnvelope) {
-      return new Map(
-        requestedCurrencies.map((currency) => [
-          currency,
-          { status: 'invalid' },
-        ]),
-      );
-    }
-    return new Map(
-      requestedCurrencies.map((currency) => [
-        currency,
-        raw.get(currency) ?? { status: 'missing' },
-      ]),
-    );
-  }
-  function openErRatesByCurrency(
-    payload: unknown,
-    requestedCurrencies: string[],
-  ): Map<string, TProviderRate> {
-    if (
-      !isObject(payload) ||
-      payload.result !== 'success' ||
-      payload.base_code !== 'EUR' ||
-      !isObject(payload.rates)
-    ) {
-      return new Map(
-        requestedCurrencies.map((currency) => [
-          currency,
-          { status: 'invalid' },
-        ]),
-      );
-    }
-
-    const rates = payload.rates;
-    const vnd = rates.VND;
-
-    return new Map(
-      requestedCurrencies.map<[string, TProviderRate]>((currency) => {
-        const target = rates[currency];
-
-        if (!Object.hasOwn(rates, currency)) {
-          return [currency, { status: 'missing' }];
-        }
-        if (!positive(vnd) || !positive(target)) {
-          return [currency, { status: 'invalid' }];
-        }
-
-        const rate = vnd / target;
-
-        return [
-          currency,
-          positive(rate) ? { status: 'usable', rate } : { status: 'invalid' },
-        ];
-      }),
-    );
-  }
   function paymentFxSnapshot(
     requestedCurrencies: string[],
   ): Map<string, IPaymentRate> {
@@ -1217,9 +774,11 @@ export function createServer({
       let frankResult: Map<string, TProviderRate>, frankCompletedAt: string;
 
       try {
-        const payload = await fetchJson(frankfurterUrl('EUR', frankQuotes));
+        const payload = await fxProvider.fetchJson(
+          fxProvider.frankfurterUrl('EUR', frankQuotes),
+        );
         frankCompletedAt = isoNow();
-        frankResult = frankfurterRatesByCurrency(
+        frankResult = fxProvider.frankfurterRatesByCurrency(
           payload,
           frankCurrencies.concat(BASE_CURRENCY),
         );
@@ -1294,9 +853,14 @@ export function createServer({
         openAttemptedAt = isoNow();
 
         try {
-          const payload = await fetchJson(fxEndpoints.openExchangeRate);
+          const payload = await fxProvider.fetchJson(
+            fxEndpoints.openExchangeRate,
+          );
           openCompletedAt = isoNow();
-          openResult = openErRatesByCurrency(payload, fallbackCurrencies);
+          openResult = fxProvider.openErRatesByCurrency(
+            payload,
+            fallbackCurrencies,
+          );
         } catch {
           openCompletedAt = isoNow();
           openResult = new Map(
@@ -1430,11 +994,11 @@ export function createServer({
       try {
         const symbols = currencies.filter((c) => c !== BASE_CURRENCY).join(',');
         const frankUrl =
-          fxEndpoints.frankfurter && frankfurterUrl('EUR', symbols);
+          fxEndpoints.frankfurter && fxProvider.frankfurterUrl('EUR', symbols);
         const ecbUrl = fxEndpoints.ecb;
         const [frankResponse, ecbResponse] = await Promise.allSettled([
-          fetchJson(frankUrl),
-          fetchJson(ecbUrl),
+          fxProvider.fetchJson(frankUrl),
+          fxProvider.fetchJson(ecbUrl),
         ]);
         const providerValues: Record<string, IProviderValue[]> = {};
 
@@ -1443,14 +1007,14 @@ export function createServer({
         }
         if (frankResponse.status === 'fulfilled') {
           for (const [currency, v] of Object.entries(
-            parseFrankfurter(frankResponse.value),
+            fxProvider.parseFrankfurter(frankResponse.value),
           )) {
             providerValues[currency]?.push(v);
           }
         }
         if (ecbResponse.status === 'fulfilled') {
           for (const [currency, v] of Object.entries(
-            parseEcbSdmx(ecbResponse.value),
+            fxProvider.parseEcbSdmx(ecbResponse.value),
           )) {
             providerValues[currency]?.push(v);
           }
@@ -1519,7 +1083,10 @@ export function createServer({
     const task = (async () => {
       try {
         const response = await fetcher(
-          frankfurterUrl(base, currencies.filter((c) => c !== base).join(',')),
+          fxProvider.frankfurterUrl(
+            base,
+            currencies.filter((c) => c !== base).join(','),
+          ),
           { signal: AbortSignal.timeout(8000) },
         );
 
@@ -1591,19 +1158,32 @@ export function createServer({
 
   onEstimator?.(createEstimate);
 
-  const serveRequest = async (req: IncomingMessage, res: ServerResponse) => {
+  const serveRequest = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    v2Response = false,
+  ) => {
+    const requestIsV2 =
+      v2Response || req.url?.split('?')[0]?.startsWith('/api/v2/') === true;
+
     const send: TSend = (
       status,
       data,
       type = 'application/json; charset=utf-8',
     ) => {
+      const responseData = requestIsV2
+        ? apiV2ResponseFromLegacy(status, data)
+        : data;
+
       res.writeHead(status, {
         'Content-Type': type,
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
       });
       res.end(
-        type.startsWith('application/json') ? JSON.stringify(data) : data,
+        type.startsWith('application/json')
+          ? JSON.stringify(responseData)
+          : data,
       );
     };
     try {
@@ -1611,6 +1191,57 @@ export function createServer({
 
       if (handleRequest && (await handleRequest(req, res, url, send))) {
         return;
+      }
+
+      const apiV2LegacyRoute = API_V2_LEGACY_ROUTES[url.pathname];
+
+      if (apiV2LegacyRoute) {
+        if (req.method !== 'POST') {
+          return send(405, {
+            error: { code: 'METHOD_NOT_ALLOWED' },
+          });
+        }
+
+        let data: unknown;
+
+        try {
+          data = await readApiV2Request(req);
+        } catch (error) {
+          const status =
+            error instanceof ApiV2RequestError ? error.status : 400;
+
+          return send(status, readApiV2Failure(error));
+        }
+
+        const query = new URLSearchParams();
+
+        if (url.pathname === '/api/v2/gold-prices') {
+          if (!isV2Record(data) || Object.keys(data).length !== 0) {
+            return send(400, apiV2Error('INVALID_REQUEST'));
+          }
+        } else if (url.pathname === '/api/v2/rates') {
+          if (
+            !isV2Record(data) ||
+            (data.base !== undefined && typeof data.base !== 'string')
+          ) {
+            return send(400, apiV2Error('INVALID_REQUEST'));
+          }
+          if (typeof data.base === 'string') {
+            query.set('base', data.base);
+          }
+        } else if (
+          !isV2Record(data) ||
+          (data.date !== undefined && typeof data.date !== 'string')
+        ) {
+          return send(400, apiV2Error('INVALID_REQUEST'));
+        } else if (typeof data.date === 'string') {
+          query.set('date', data.date);
+        }
+
+        req.method = 'GET';
+        req.url = `${apiV2LegacyRoute}${query.size ? `?${query}` : ''}`;
+
+        return serveRequest(req, res, true);
       }
       if (req.method !== 'GET') {
         return send(405, {
@@ -1755,6 +1386,13 @@ export function createServer({
       }
       if (url.pathname === '/api/rates') {
         const base = url.searchParams.get('base') ?? BASE_CURRENCY;
+        const sendRates = (available: boolean, result: unknown) =>
+          send(
+            available ? 200 : 503,
+            requestIsV2 && !available
+              ? apiV2Error('RATES_UNAVAILABLE', null, result)
+              : result,
+          );
 
         if (!currencies.includes(base)) {
           return send(400, {
@@ -1784,7 +1422,7 @@ export function createServer({
 
           const available = Boolean(capturedAt && baseRate);
 
-          return send(available ? 200 : 503, {
+          return sendRates(available, {
             base,
             rates: values,
             source: 'daily-snapshot',
@@ -1795,7 +1433,7 @@ export function createServer({
 
         const result = await rates(base);
 
-        return send(result.status === 'unavailable' ? 503 : 200, result);
+        return sendRates(result.status !== 'unavailable', result);
       }
       if (url.pathname === '/api/topwar-cheapest-daily') {
         const date =
