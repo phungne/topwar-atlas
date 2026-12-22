@@ -428,7 +428,10 @@ const local = {
 export const sharedTypeScriptConfig = {
   files: ['**/*.{ts,tsx}'],
   languageOptions: {
-    parserOptions: { projectService: true },
+    parserOptions: {
+      projectService: true,
+      tsconfigRootDir: import.meta.dirname,
+    },
   },
   plugins: {
     'eslint-comments': eslintComments,
