@@ -406,8 +406,9 @@ select {
 }
 
 .dashboard-table thead {
-  background: var(--dashboard-surface);
-  color: var(--dashboard-muted);
+  background: #e8eef7;
+  border-bottom: 2px solid var(--dashboard-primary);
+  color: #172033;
 }
 
 .dashboard-table tr {
@@ -421,7 +422,21 @@ select {
 }
 
 .dashboard-table th {
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.compare-notices {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.compare-notices > p {
+  margin: 0;
+  color: var(--dashboard-muted);
 }
 
 .dashboard-table tbody tr:hover {
@@ -444,6 +459,63 @@ select {
 
 .compare-filters .MuiFormControl-root {
   flex: 1 1 12rem;
+}
+
+.compare-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.tooltip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tooltip-trigger {
+  display: inline-flex;
+  width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #6b7280;
+  border-radius: 999px;
+  background: #fff;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tooltip-trigger:focus-visible {
+  outline: 2px solid var(--dashboard-primary);
+  outline-offset: 2px;
+}
+
+.tooltip-content {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.65rem);
+  left: 50%;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 3rem));
+  transform: translateX(-50%);
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(15 23 42 / 16%);
+  color: #334155;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  padding: 0.75rem 1rem;
+  text-align: left;
+}
+
+.tooltip-notices {
+  display: grid;
+  gap: 0.5rem;
 }
 
 @media (max-width: 899px) {
@@ -522,6 +594,49 @@ select {
   border-color: var(--dashboard-line);
   background: var(--dashboard-canvas);
   color: var(--dashboard-muted);
+}
+
+.gold-filters {
+  width: 100%;
+  align-items: flex-end;
+}
+
+.gold-filters .MuiFormControl-root {
+  flex: 1 1 10rem;
+  min-width: 10rem;
+}
+
+.gold-filters > .MuiButtonBase-root {
+  min-height: 40px;
+  margin-bottom: 0;
+}
+
+.gold-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.gold-monthly {
+  display: flex;
+  flex: 0 1 15rem;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 40px;
+  color: var(--dashboard-ink);
+  cursor: pointer;
+}
+
+.gold-monthly input {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--dashboard-primary);
+}
+
+.gold-monthly span {
+  display: grid;
+  gap: 0.25rem;
 }
 
 @media (min-width: 900px) {

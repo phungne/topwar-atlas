@@ -8,10 +8,10 @@ import {
 } from '../../../../../public/engine.mjs';
 import { useRefreshPrices } from '../../../application/usecases/RefreshPricesUseCase/RefreshPricesUseCase.hooks';
 import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
-import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { DropDown } from '../../components/atoms/DropDown/DropDown';
 import { TextField } from '../../components/atoms/TextField/TextField';
+import { Tooltip } from '../../components/atoms/Tooltip/Tooltip';
 import { Panel } from '../../components/molecules/Panel/Panel';
 import { DataTable } from '../../components/organisms/DataTable/DataTable';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
@@ -113,6 +113,8 @@ export const Compare = () => {
     snapshotStatus = `${t('snapshot')}: ${capturedAt}`;
   } else if (query.isFetching) {
     snapshotStatus = t('loading');
+  } else if (!query.isError) {
+    snapshotStatus = t('notReady');
   }
 
   const renderComparisonRow = (row: ICompareRow) => {
@@ -151,14 +153,45 @@ export const Compare = () => {
     );
   };
 
+  let refreshNotice: string | null = null;
+
+  if (query.isError) {
+    refreshNotice = query.data ? t('refreshFailed') : requestError(query.error);
+  }
+
+  const noticeItems = [
+    snapshotStatus,
+    t('disclosure'),
+    refreshNotice,
+    snapshotStale || estimates.some((row) => row.fxStatus === 'stale')
+      ? t('staleRates')
+      : null,
+    estimates.some((row) => row.fxStatus === 'unavailable')
+      ? t('unavailableRates')
+      : null,
+  ].filter((item): item is string => item !== null);
+
   return (
     <div className="flex flex-col gap-6">
       <section className="hero">
-        <h1 className="text-3xl font-bold tracking-tight">
-          {t('compareTitle')}
-        </h1>
+        <div className="compare-title-row">
+          <h1 className="text-3xl font-bold tracking-tight">
+            {t('compareTitle')}
+          </h1>
+          {noticeItems.length > 0 && (
+            <Tooltip
+              accessibleLabel={t('disclosure')}
+              content={
+                <span className="tooltip-notices">
+                  {noticeItems.map((notice) => (
+                    <span key={notice}>{notice}</span>
+                  ))}
+                </span>
+              }
+            />
+          )}
+        </div>
         <p className="mt-2 text-slate-600">{t('compareIntro')}</p>
-        <p className="mt-3 text-sm text-slate-600">{t('disclosure')}</p>
       </section>
       <Panel className="dashboard-table-card">
         <div className="dashboard-table-toolbar">
@@ -231,29 +264,8 @@ export const Compare = () => {
             </Button>
           </div>
         </div>
-        <div
-          aria-live="polite"
-          className="text-sm text-slate-600"
-          role="status"
-        >
-          {snapshotStatus}
-        </div>
-        {query.isError && (
-          <Alert variant="error">
-            {query.data ? t('refreshFailed') : requestError(query.error)}
-          </Alert>
-        )}
         {rows.length > 0 && (
           <>
-            <div className="space-y-3 pb-4">
-              {(snapshotStale ||
-                estimates.some((row) => row.fxStatus === 'stale')) && (
-                <Alert variant="warning">{t('staleRates')}</Alert>
-              )}
-              {estimates.some((row) => row.fxStatus === 'unavailable') && (
-                <Alert variant="info">{t('unavailableRates')}</Alert>
-              )}
-            </div>
             <DataTable
               getRowClassName={(row) =>
                 row.id === 'Funtap' ? 'dashboard-funtap-row' : undefined

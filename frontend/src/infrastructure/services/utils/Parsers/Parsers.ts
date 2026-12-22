@@ -7,6 +7,7 @@ import {
   PAYMENT_EVIDENCE_STATUSES,
   PAYMENT_SCHEMA_VERSION,
 } from '../../../../../../public/engine.mjs';
+import { normalizeGoldResponse } from '../../../../../../public/gold-engine.mjs';
 import type { ICatalogPackage } from '../../../../domain/types/Catalog/Catalog.types';
 import type {
   IPriceOption,
@@ -15,6 +16,7 @@ import type {
 } from '../../../../domain/types/Pricing/Pricing.types';
 import { RequestError } from '../../../../domain/types/Request/Request';
 import type {
+  IGoldData,
   IHistoryData,
   IVersionedCatalog,
 } from '../../../../domain/types/Topup/Topup.types';
@@ -75,6 +77,14 @@ export const parseSnapshot = (
     validateSnapshotEvidence(payload);
 
     return { ...normalized, capturedAt: captured };
+  } catch {
+    return invalid();
+  }
+};
+
+export const parseGold = (payload: unknown): IGoldData => {
+  try {
+    return normalizeGoldResponse(payload);
   } catch {
     return invalid();
   }

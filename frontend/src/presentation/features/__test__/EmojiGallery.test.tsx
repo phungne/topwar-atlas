@@ -9,6 +9,7 @@ import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { ROUTE_PATHS } from '../../../domain/constants/routing';
 import { routeTree } from '../../../routeTree.gen';
 import { EmojiGallery } from '../emojiGallery/EmojiGallery';
 
@@ -52,7 +53,9 @@ afterEach(async () => {
 
 describe('emoji gallery', () => {
   it('renders every asset once in numeric order at the public route', async () => {
-    const history = createMemoryHistory({ initialEntries: ['/836'] });
+    const history = createMemoryHistory({
+      initialEntries: [ROUTE_PATHS.EMOJI_GALLERY],
+    });
     const router = createRouter({ history, routeTree });
 
     render(<RouterProvider router={router} />);

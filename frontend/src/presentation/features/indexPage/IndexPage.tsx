@@ -1,5 +1,6 @@
 import { useLocation } from '@tanstack/react-router';
 
+import { ROUTE_PATHS } from '../../../domain/constants/routing';
 import { switchI18nLocale } from '../../../infrastructure/locales/InitializeI18n/InitializeI18n';
 import { parseAppSearch } from '../../Router/ParseAppSearch/ParseAppSearch';
 import { AppShell } from '../appShell/AppShell';
@@ -10,11 +11,11 @@ export const IndexPage = () => {
   const { view, range, currency } = parseAppSearch(search);
   let shellView: TAppShellView = view;
 
-  if (pathname === '/gold') {
+  if (pathname === ROUTE_PATHS.GOLD) {
     shellView = 'gold';
   }
 
-  if (pathname === '/836') {
+  if (pathname === ROUTE_PATHS.EMOJI_GALLERY) {
     shellView = 'emoji';
   }
 

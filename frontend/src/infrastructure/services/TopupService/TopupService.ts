@@ -7,6 +7,7 @@ import { BaseRequest } from '../BaseRequest/BaseRequest';
 import {
   parseCatalog,
   parseCatalogUpdate,
+  parseGold,
   parseHistory,
   parseSession,
   parseSessionChange,
@@ -15,6 +16,17 @@ import {
 
 export class TopupService implements ITopupGateway {
   constructor(private readonly request = new BaseRequest()) {}
+
+  async gold(signal?: AbortSignal) {
+    return parseGold(
+      (
+        await this.request.request(
+          '/api/v2/gold-prices',
+          signal ? { signal } : {},
+        )
+      ).payload,
+    );
+  }
 
   async latest(signal?: AbortSignal) {
     return parseSnapshot(

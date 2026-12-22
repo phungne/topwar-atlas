@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
 import { useLoadHistory } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase.hooks';
+import { ROUTE_PATHS } from '../../../domain/constants/routing';
 import { historyCore } from '../../../domain/cores/History/HistoryCore';
 import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import type { IPriceSnapshot } from '../../../domain/types/Pricing/Pricing.types';
@@ -105,7 +106,7 @@ export const History = ({ range, currency }: IHistoryProps) => {
   const hasNoSelection = !selectedPackageId;
   const updateSearch = (next: { currency?: string }) =>
     navigate({
-      to: '/',
+      to: ROUTE_PATHS.HOME,
       search: {
         view: APP_VIEWS.HISTORY,
         range,

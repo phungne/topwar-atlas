@@ -28,7 +28,7 @@ describe('locale resources', () => {
     const resources = SUPPORTED_LOCALES.map(loadResource);
     const expectedKeys = Object.keys(resources[0] ?? {}).sort();
 
-    expect(expectedKeys).toHaveLength(111);
+    expect(expectedKeys).toHaveLength(141);
 
     for (const resource of resources) {
       expect(Object.keys(resource).sort()).toEqual(expectedKeys);

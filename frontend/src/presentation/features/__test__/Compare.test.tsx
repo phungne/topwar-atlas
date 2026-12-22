@@ -34,6 +34,7 @@ beforeAll(async () => {
           ticketCount: 'Tickets',
           funtapCost: 'Cost',
           rates: 'Rates',
+          snapshot: 'Snapshot',
         },
       },
     },
@@ -75,6 +76,11 @@ describe('Compare behavior', () => {
     expect(screen.getByRole('combobox', { name: 'Funtap' })).toHaveValue(
       '235000',
     );
+    await userEvent.click(screen.getByRole('button', { name: 'Disclosure' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Disclosure');
+    expect(
+      screen.getByRole('columnheader', { name: 'currency' }),
+    ).toBeVisible();
     expect(screen.getByRole('spinbutton', { name: 'Phí Visa' })).toHaveValue(5);
     expect(screen.getByRole('spinbutton', { name: 'Giá phiếu' })).toHaveValue(
       116,

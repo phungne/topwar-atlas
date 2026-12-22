@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 
+import { ROUTE_PATHS } from '../../../domain/constants/routing';
 import { didInitialLocaleLoadFail } from '../../../infrastructure/locales/InitializeI18n/InitializeI18n';
 import { resolveLocale } from '../../../infrastructure/locales/Locale/Locale';
 import {
@@ -95,7 +96,7 @@ export const AppShell = ({
                 range: DEFAULT_RANGE,
                 currency: DEFAULT_CURRENCY,
               }}
-              to="/"
+              to={ROUTE_PATHS.HOME}
             >
               <span aria-hidden="true" className="brand-mark">
                 <span />
@@ -137,7 +138,7 @@ export const AppShell = ({
                   className={mergeClass(item === view && 'selected-link')}
                   search={{ view: item, range, currency }}
                   title={sidebarCollapsed ? t(item) : undefined}
-                  to="/"
+                  to={ROUTE_PATHS.HOME}
                 >
                   <Icon aria-hidden="true" size={20} />
                   <span>{t(item)}</span>
@@ -155,7 +156,7 @@ export const AppShell = ({
               className={view === 'gold' ? 'selected-link' : undefined}
               search={{ view: APP_VIEWS.HISTORY, range, currency }}
               title={sidebarCollapsed ? t('gold') : undefined}
-              to="/gold"
+              to={ROUTE_PATHS.GOLD}
             >
               <Coins aria-hidden="true" size={20} />
               <span>{t('gold')}</span>
@@ -170,7 +171,7 @@ export const AppShell = ({
               aria-label={t('emojiGallery')}
               className={view === 'emoji' ? 'selected-link' : undefined}
               title={sidebarCollapsed ? t('emojiGallery') : undefined}
-              to="/836"
+              to={ROUTE_PATHS.EMOJI_GALLERY}
             >
               <Images aria-hidden="true" size={20} />
               <span>{t('emojiGallery')}</span>
@@ -203,7 +204,7 @@ export const AppShell = ({
             <History currency={currency} range={range} />
           )}
           {view === APP_VIEWS.ADMIN && <Admin />}
-          {view === 'gold' && <GoldCalculator title={t('gold')} />}
+          {view === 'gold' && <GoldCalculator />}
           {view === 'emoji' && <EmojiGallery />}
         </Suspense>
       </main>
