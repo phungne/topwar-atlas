@@ -116,15 +116,7 @@ export async function readApiV2Request(req: IncomingMessage): Promise<unknown> {
     throw new ApiV2RequestError(400, 'INVALID_JSON');
   }
 
-  if (
-    !isV2Record(envelope) ||
-    !Object.hasOwn(envelope, 'data') ||
-    ERROR_FIELDS.some(
-      (field) =>
-        !Object.hasOwn(envelope, field) ||
-        (envelope[field] !== null && typeof envelope[field] !== 'string'),
-    )
-  ) {
+  if (!isApiV2Response(envelope)) {
     throw new ApiV2RequestError(400, 'INVALID_ENVELOPE');
   }
 
