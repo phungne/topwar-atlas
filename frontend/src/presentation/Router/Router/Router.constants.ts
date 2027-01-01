@@ -1,4 +1,4 @@
-import { HISTORY_RANGES } from '../../../domain/constants/routing';
+import { HISTORY_WINDOW } from '../../../domain/constants/routing';
 
 export const APP_VIEWS = {
   COMPARE: 'compare',
@@ -6,5 +6,5 @@ export const APP_VIEWS = {
   ADMIN: 'admin',
 } as const;
 
-export const DEFAULT_CURRENCY = 'USD';
-export const DEFAULT_RANGE = HISTORY_RANGES[0];
+export const DEFAULT_CURRENCY = 'UAH';
+export const DEFAULT_RANGE = HISTORY_WINDOW;

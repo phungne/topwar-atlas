@@ -1,46 +1,23 @@
+import type * as MuiCharts from '@mui/x-charts/LineChart';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LineChart } from '../LineChart';
 import type { ILineChartProps } from '../LineChart.types';
 
-const chartMocks = vi.hoisted(() => {
-  const setData = vi.fn();
-  const addSeries = vi.fn(() => ({ setData }));
-  const applyOptions = vi.fn();
-  const fitContent = vi.fn();
-  const remove = vi.fn();
-  const chart = {
-    addSeries,
-    applyOptions,
-    remove,
-    timeScale: () => ({ applyOptions, fitContent }),
-  };
-  const createChart = vi.fn<
-    (
-      container: HTMLElement,
-      options: {
-        localization: { timeFormatter: (time: number) => string };
-        timeScale: { tickMarkFormatter: (time: number) => string };
-      },
-    ) => typeof chart
-  >(() => chart);
+const chart = vi.hoisted(() => vi.fn());
+
+vi.mock('@mui/x-charts/LineChart', async (importOriginal) => {
+  const { LineChart: Plot } = await importOriginal<typeof MuiCharts>();
 
   return {
-    addSeries,
-    applyOptions,
-    createChart,
-    fitContent,
-    remove,
-    setData,
+    LineChart: (options: React.ComponentProps<typeof Plot>) => {
+      chart(options);
+
+      return <Plot {...options} width={640} />;
+    },
   };
 });
-
-vi.mock('lightweight-charts', () => ({
-  ColorType: { Solid: 'solid' },
-  LineSeries: 'line',
-  createChart: chartMocks.createChart,
-}));
 
 const firstDate = new Date('2026-12-05T20:00:00Z');
 const secondDate = new Date('2026-12-06T20:00:00Z');
@@ -68,180 +45,104 @@ const props: ILineChartProps = {
   formatTick: (date: Date) => `${date.getUTCDate()}/${date.getUTCMonth() + 1}`,
   formatMoney: (value) => `${value} VND`,
   unavailable: 'Unavailable',
-  attribution:
-    'TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.',
   chartError: 'The chart could not be displayed.',
   dataTable: 'View chart data',
   dateLabel: 'Date',
   estimateLabel: 'Estimated VND',
 };
 
-let observerInstances: Array<{
-  callback: ResizeObserverCallback;
-  disconnect: ReturnType<typeof vi.fn>;
-}> = [];
-
 beforeEach(() => {
-  vi.clearAllMocks();
-  observerInstances = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      private readonly callback: ResizeObserverCallback;
-      disconnect = vi.fn();
-
-      constructor(callback: ResizeObserverCallback) {
-        this.callback = callback;
-        observerInstances.push({
-          callback: this.callback,
-          disconnect: this.disconnect,
-        });
-      }
-
-      observe() {}
-      unobserve() {}
-    },
-  );
+  chart.mockReset();
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('LineChart', () => {
-  it('uses short axis dates while preserving detailed dates for the chart', () => {
+  it('uses short axis dates while keeping full dates for tooltips', () => {
     render(<LineChart {...props} />);
 
-    const options = chartMocks.createChart.mock.calls[0]?.[1];
-    expect(
-      options?.timeScale.tickMarkFormatter(firstDate.getTime() / 1000),
-    ).toBe('5/12');
-    expect(
-      options?.localization.timeFormatter(firstDate.getTime() / 1000),
-    ).toBe('2026-12-05T20:00:00.000Z');
+    const axis = chart.mock.calls[0]?.[0].xAxis[0];
+
+    expect(axis.valueFormatter(firstDate, { location: 'tick' })).toBe('5/12');
+    expect(axis.valueFormatter(firstDate, { location: 'tooltip' })).toBe(
+      '2026-12-05T20:00:00.000Z',
+    );
   });
 
-  it('renders multiple package series and breaks lines at missing observations', () => {
+  it('shows the complete timeline without zoom or navigation buttons', () => {
     render(<LineChart {...props} />);
 
-    expect(chartMocks.addSeries).toHaveBeenCalledTimes(3);
-    expect(chartMocks.addSeries).toHaveBeenNthCalledWith(
-      1,
-      'line',
-      expect.objectContaining({
-        lineVisible: false,
-        pointMarkersVisible: true,
-      }),
-    );
-    expect(chartMocks.addSeries).toHaveBeenNthCalledWith(
-      3,
-      'line',
-      expect.objectContaining({ lineVisible: true, pointMarkersVisible: true }),
-    );
-    expect(chartMocks.setData).toHaveBeenNthCalledWith(1, [
-      { time: firstDate.getTime() / 1000, value: 10500 },
-    ]);
-    expect(chartMocks.setData).toHaveBeenNthCalledWith(2, [
-      { time: thirdDate.getTime() / 1000, value: 11000 },
-    ]);
-    expect(chartMocks.setData).toHaveBeenNthCalledWith(
-      3,
-      props.dates.map((date, index) => ({
-        time: date.getTime() / 1000,
-        value: props.series[1]?.data[index],
-      })),
-    );
+    expect(chart.mock.lastCall?.[0].xAxis[0].data).toEqual(props.dates);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('renders package series and leaves a gap at missing observations', () => {
+    const { container } = render(<LineChart {...props} />);
+
+    const paths = container.querySelectorAll('.MuiLineChart-line');
+    expect(paths).toHaveLength(2);
+    expect(paths[0]?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+    expect(paths[1]?.getAttribute('d')?.match(/M/g)).toHaveLength(1);
+    expect(container.querySelectorAll('.MuiLineChart-mark')).toHaveLength(5);
     expect(screen.getByRole('img', { name: /Price history/ })).toBeVisible();
-    expect(screen.getAllByText('Alpha')).toHaveLength(4);
-    expect(screen.getAllByText('Beta')).toHaveLength(4);
   });
 
-  it('preserves duplicate timestamps as visible isolated observations', () => {
-    const duplicate = new Date('2026-12-06T20:00:00Z');
-
-    render(
+  it('preserves duplicate timestamps without a vertical connector', () => {
+    const { container } = render(
       <LineChart
         {...props}
-        dates={[duplicate, duplicate, new Date('2026-12-07T20:00:00Z')]}
+        dates={[secondDate, secondDate, thirdDate]}
         series={[{ ...alphaSeries, data: [10500, 10600, 10700] }]}
       />,
     );
 
-    expect(chartMocks.addSeries).toHaveBeenCalledTimes(2);
-    expect(chartMocks.setData).toHaveBeenNthCalledWith(1, [
-      { time: duplicate.getTime() / 1000, value: 10500 },
-    ]);
-    expect(chartMocks.setData).toHaveBeenNthCalledWith(2, [
-      { time: duplicate.getTime() / 1000, value: 10600 },
-      { time: new Date('2026-12-07T20:00:00Z').getTime() / 1000, value: 10700 },
-    ]);
+    expect(container.querySelectorAll('.MuiLineChart-mark')).toHaveLength(3);
+    expect(
+      container
+        .querySelector('.MuiLineChart-line')
+        ?.getAttribute('d')
+        ?.match(/M/g),
+    ).toHaveLength(2);
   });
 
-  it('renders observations as isolated points when cadence is unknown', () => {
-    render(
+  it('shows markers alone when cadence is unknown', () => {
+    const { container } = render(
       <LineChart
         {...props}
         series={[
-          {
-            ...alphaSeries,
-            data: [10500, 10600, null],
-            connectPoints: false,
-          },
+          { ...alphaSeries, data: [10500, 10600, null], connectPoints: false },
         ]}
       />,
     );
 
-    expect(chartMocks.addSeries).toHaveBeenCalledTimes(2);
-    expect(chartMocks.setData).toHaveBeenNthCalledWith(1, [
-      { time: firstDate.getTime() / 1000, value: 10500 },
-    ]);
-    expect(chartMocks.setData).toHaveBeenNthCalledWith(2, [
-      { time: secondDate.getTime() / 1000, value: 10600 },
-    ]);
+    expect(container.querySelector('.MuiLineChart-line')).not.toBeVisible();
+    expect(container.querySelectorAll('.MuiLineChart-mark')).toHaveLength(2);
   });
 
-  it('provides an accessible textual alternative and visible attribution', async () => {
+  it('provides an accessible table without a vendor link', () => {
     render(<LineChart {...props} />);
 
-    expect(screen.getByRole('link', { name: 'TradingView' })).toHaveAttribute(
-      'href',
-      'https://www.tradingview.com/',
-    );
-    expect(screen.getByText(props.attribution)).toBeVisible();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('View chart data'));
     expect(screen.getByRole('table')).toBeVisible();
-    expect(screen.getAllByText('Unavailable')).toHaveLength(1);
-    expect(screen.getByText('10500 VND')).toBeVisible();
+    expect(screen.getByText('Unavailable')).toBeVisible();
+    expect(screen.getByRole('cell', { name: '10500 VND' })).toBeVisible();
   });
 
-  it('surfaces chart initialization errors without removing the data alternative', () => {
-    chartMocks.createChart.mockImplementationOnce(() => {
+  it('preserves the data alternative if rendering fails and retries fresh data', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    chart.mockImplementation(() => {
       throw new Error('chart initialization failed');
     });
 
-    render(<LineChart {...props} />);
+    const { rerender } = render(<LineChart {...props} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(props.chartError);
     expect(screen.getByText(props.dataTable)).toBeVisible();
-    expect(screen.getByRole('link', { name: 'TradingView' })).toBeVisible();
-  });
-
-  it('cleans up chart and resize observation, and resizes with its container', () => {
-    const { unmount } = render(<LineChart {...props} />);
-
-    expect(observerInstances).toHaveLength(1);
-    observerInstances[0]?.callback(
-      [
-        {
-          contentRect: { width: 640 },
-        } as ResizeObserverEntry,
-      ],
-      {} as ResizeObserver,
-    );
-    expect(chartMocks.applyOptions).toHaveBeenCalledWith({ width: 640 });
-
-    unmount();
-    expect(observerInstances[0]?.disconnect).toHaveBeenCalledOnce();
-    expect(chartMocks.remove).toHaveBeenCalledOnce();
+    chart.mockReset();
+    rerender(<LineChart {...props} series={[alphaSeries]} />);
+    expect(screen.getByRole('img', { name: /Price history/ })).toBeVisible();
   });
 });

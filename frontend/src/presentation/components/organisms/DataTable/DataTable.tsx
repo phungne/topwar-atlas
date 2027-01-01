@@ -25,7 +25,7 @@ export const DataTable = <T,>({
         className="dashboard-table dashboard-grid-table"
         style={{ minWidth: `${headers.length * 8.5}rem` }}
       >
-        <thead className="sticky top-0 z-10">
+        <thead>
           <tr style={columns}>
             {headers.map((header) => (
               <th key={header} scope="col">

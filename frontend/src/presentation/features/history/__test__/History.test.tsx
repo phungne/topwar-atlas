@@ -50,16 +50,15 @@ beforeAll(async () => {
           historyNoMatches: 'No packages match both filters.',
           historySelect: 'No packages are available for this currency.',
           historyNoneSelected: 'None selected',
-          historyNoHistory: 'There are no snapshots in this week.',
+          historyNoHistory: 'There are no snapshots in the last 30 days.',
           historyNoQuotes: 'No prices are available for this selection.',
           historyGap: 'Missing data is shown as gaps.',
           historyFee: '5% Visa fee',
           historyStale: 'Stale rates are in use.',
-          historyAttribution: 'Lightweight Charts by TradingView',
           loading: 'Loading…',
           retry: 'Try again',
           unavailable: 'Unavailable',
-          noHistory: 'There are no snapshots in this week.',
+          noHistory: 'There are no snapshots in the last 30 days.',
           noQuotes: 'No prices are available for this selection.',
           loadFailed: 'Could not load data.',
         },
@@ -157,7 +156,7 @@ describe('History feature', () => {
     expect(screen.getByTestId('series')).toHaveTextContent(/^beta$/);
   });
 
-  it('shows loading while the seven-day request is pending', () => {
+  it('shows loading while the one-month request is pending', () => {
     const history = vi
       .fn()
       .mockReturnValue(new Promise<IHistoryData>(() => undefined));
@@ -168,7 +167,7 @@ describe('History feature', () => {
   });
 
   it.each(['today', '3d', '1w', '1m'] as const)(
-    'requests only the seven-day API range for a legacy %s link',
+    'requests only the one-month API range for a legacy %s link',
     async (range) => {
       const history = vi.fn().mockResolvedValue(snapshots);
 
@@ -176,7 +175,7 @@ describe('History feature', () => {
 
       await waitFor(() => expect(history).toHaveBeenCalledOnce());
       expect(history).toHaveBeenCalledWith(
-        '1w',
+        '1m',
         'USD',
         expect.any(AbortSignal),
       );
@@ -235,7 +234,7 @@ describe('History feature', () => {
       vi.fn().mockResolvedValue({ snapshots: [] }),
     );
     expect(
-      await screen.findByText('There are no snapshots in this week.'),
+      await screen.findByText('There are no snapshots in the last 30 days.'),
     ).toBeVisible();
     empty.unmount();
 
@@ -290,7 +289,7 @@ describe('History feature', () => {
 
     await waitFor(() => expect(packages).toHaveValue('euro-package'));
     expect(history).toHaveBeenLastCalledWith(
-      '1w',
+      '1m',
       'EUR',
       expect.any(AbortSignal),
     );

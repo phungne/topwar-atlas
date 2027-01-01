@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
 import { useLoadHistory } from '../../../application/usecases/LoadHistoryUseCase/LoadHistoryUseCase.hooks';
-import { ROUTE_PATHS } from '../../../domain/constants/routing';
+import { HISTORY_WINDOW, ROUTE_PATHS } from '../../../domain/constants/routing';
 import { historyCore } from '../../../domain/cores/History/HistoryCore';
 import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import type { IPriceSnapshot } from '../../../domain/types/Pricing/Pricing.types';
@@ -39,7 +39,7 @@ export const History = ({ range, currency }: IHistoryProps) => {
     initialized: false,
     selectedPackageId: '',
   });
-  const query = useLoadHistory(gateway, '1w', currency);
+  const query = useLoadHistory(gateway, HISTORY_WINDOW, currency);
   const snapshots = query.data?.snapshots ?? EMPTY_SNAPSHOTS;
   const filters = useMemo(
     () => historyCore.deriveFilters(snapshots, currency),
@@ -190,12 +190,12 @@ export const History = ({ range, currency }: IHistoryProps) => {
         {hasQuotes && (
           <div className="min-w-0">
             <LineChart
-              attribution={t('historyAttribution')}
+              key={`${currency}-${selectedPackageId}`}
               chartError={t('historyChartError')}
               dataTable={t('historyChartData')}
               dateLabel={t('historyChartDate')}
               dates={points.map(({ date }) => date)}
-              description={`${t('historySevenDays')} · ${currency} · ${t('historyFee')} · ${t('historyGap')}`}
+              description={`${t('historyMonth')} · ${currency} · ${t('historyFee')} · ${t('historyGap')}`}
               estimateLabel={t('historyChartEstimate')}
               formatDate={(value) => chartDate.format(value)}
               formatMoney={(value) => money.format(value)}

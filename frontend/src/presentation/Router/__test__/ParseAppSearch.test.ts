@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { HISTORY_RANGES } from '../../../domain/constants/routing';
 import { parseAppSearch } from '../ParseAppSearch/ParseAppSearch';
-import {
-  APP_VIEWS,
-  DEFAULT_CURRENCY,
-  DEFAULT_RANGE,
-} from '../Router/Router.constants';
+import { APP_VIEWS, DEFAULT_RANGE } from '../Router/Router.constants';
 
 describe('presentation route search validation', () => {
+  it('defaults to UAH and a one-month history window', () => {
+    expect(parseAppSearch({})).toMatchObject({ currency: 'UAH', range: '1m' });
+  });
+
   it('preserves valid legacy query views and history state', () => {
     expect(
       parseAppSearch({
@@ -29,7 +29,7 @@ describe('presentation route search validation', () => {
     ).toEqual({
       view: APP_VIEWS.COMPARE,
       range: DEFAULT_RANGE,
-      currency: DEFAULT_CURRENCY,
+      currency: 'UAH',
     });
   });
 
@@ -43,7 +43,7 @@ describe('presentation route search validation', () => {
     ).toEqual({
       view: APP_VIEWS.HISTORY,
       range: HISTORY_RANGES[1],
-      currency: DEFAULT_CURRENCY,
+      currency: 'UAH',
     });
   });
 });

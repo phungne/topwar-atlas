@@ -15,7 +15,6 @@ export interface ILineChartProps {
   formatTick: (value: Date) => string;
   formatMoney: (value: number) => string;
   unavailable: string;
-  attribution: string;
   chartError: string;
   dataTable: string;
   dateLabel: string;

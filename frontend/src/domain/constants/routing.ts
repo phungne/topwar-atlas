@@ -4,4 +4,5 @@ export const ROUTE_PATHS = {
   HOME: '/',
 } as const;
 
-export const HISTORY_RANGES = ['today', '3d', '1w', '1m'] as const;
+export const HISTORY_WINDOW = '1m';
+export const HISTORY_RANGES = ['today', '3d', '1w', HISTORY_WINDOW] as const;
