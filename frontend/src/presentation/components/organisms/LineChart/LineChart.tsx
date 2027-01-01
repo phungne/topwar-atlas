@@ -47,6 +47,7 @@ export const LineChart = ({
             skipAnimation
             grid={{ horizontal: true }}
             height={360}
+            margin={{ left: 0 }}
             series={series.map(({ id, label, color, data }) => ({
               id,
               label,
@@ -61,6 +62,8 @@ export const LineChart = ({
                 value === null ? unavailable : formatMoney(value),
             }))}
             slotProps={{
+              lineHighlight: { r: 3.5 },
+              mark: { style: { r: '3px', strokeWidth: 1.5 } },
               line: ({ id }) => ({
                 style: {
                   display:
@@ -90,7 +93,7 @@ export const LineChart = ({
           <li key={entry.id} className="flex items-center gap-2">
             <span
               aria-hidden="true"
-              className="inline-block h-3 w-3 rounded-full"
+              className="inline-block h-2 w-2 rounded-full"
               style={{ backgroundColor: entry.color }}
             />
             {entry.label}

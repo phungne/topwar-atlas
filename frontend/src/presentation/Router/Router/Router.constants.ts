@@ -6,5 +6,4 @@ export const APP_VIEWS = {
   ADMIN: 'admin',
 } as const;
 
-export const DEFAULT_CURRENCY = 'UAH';
 export const DEFAULT_RANGE = HISTORY_WINDOW;

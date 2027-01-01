@@ -7,11 +7,13 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings,
 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 
-import { ROUTE_PATHS } from '../../../domain/constants/routing';
+import {
+  DEFAULT_CURRENCY,
+  ROUTE_PATHS,
+} from '../../../domain/constants/routing';
 import { didInitialLocaleLoadFail } from '../../../infrastructure/locales/InitializeI18n/InitializeI18n';
 import { resolveLocale } from '../../../infrastructure/locales/Locale/Locale';
 import {
@@ -22,12 +24,7 @@ import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { DropDown } from '../../components/atoms/DropDown/DropDown';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
-import type { TAppView } from '../../Router/ParseAppSearch/ParseAppSearch.types';
-import {
-  APP_VIEWS,
-  DEFAULT_CURRENCY,
-  DEFAULT_RANGE,
-} from '../../Router/Router/Router.constants';
+import { APP_VIEWS, DEFAULT_RANGE } from '../../Router/Router/Router.constants';
 import { mergeClass } from '../../utils/MergeClass/mergeClass';
 import { EmojiGallery } from '../emojiGallery/EmojiGallery';
 import { GoldCalculator } from '../gold/GoldCalculator';
@@ -49,16 +46,11 @@ const History = lazy(async () => {
   return { default: module.History };
 });
 
-const views: TAppView[] = [
-  APP_VIEWS.COMPARE,
-  APP_VIEWS.HISTORY,
-  APP_VIEWS.ADMIN,
-];
+const views = [APP_VIEWS.COMPARE, APP_VIEWS.HISTORY] as const;
 
 const viewIcons = {
   [APP_VIEWS.COMPARE]: LayoutDashboard,
   [APP_VIEWS.HISTORY]: ChartNoAxesCombined,
-  [APP_VIEWS.ADMIN]: Settings,
 };
 
 export const AppShell = ({

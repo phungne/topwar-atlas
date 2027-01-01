@@ -9,6 +9,7 @@ import {
 import { useRefreshGold } from '../../../application/usecases/RefreshGoldUseCase/RefreshGoldUseCase.hooks';
 import { GOLD_ROW_REASONS } from '../../../domain/constants/Gold.constants';
 import type { TGoldRowReason } from '../../../domain/constants/Gold.constants.types';
+import { DEFAULT_CURRENCY } from '../../../domain/constants/routing';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { DropDown } from '../../components/atoms/DropDown/DropDown';
@@ -122,7 +123,7 @@ export const GoldCalculator = () => {
   const query = useRefreshGold(gateway);
   const [target, setTarget] = useState('5000');
   const [visa, setVisa] = useState('5');
-  const [currency, setCurrency] = useState('UAH');
+  const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY);
   const [includeMonthly, setIncludeMonthly] = useState(false);
   const targetValid =
     isValidGoldTarget(target) &&

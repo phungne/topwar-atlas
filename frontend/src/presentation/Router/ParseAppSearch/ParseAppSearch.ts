@@ -1,10 +1,9 @@
-import { HISTORY_RANGES } from '../../../domain/constants/routing';
-import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import {
-  APP_VIEWS,
   DEFAULT_CURRENCY,
-  DEFAULT_RANGE,
-} from '../Router/Router.constants';
+  HISTORY_RANGES,
+} from '../../../domain/constants/routing';
+import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
+import { APP_VIEWS, DEFAULT_RANGE } from '../Router/Router.constants';
 import type { IAppSearch } from './ParseAppSearch.types';
 
 export const parseAppSearch = (search: BASE.TRequiredObject): IAppSearch => ({
