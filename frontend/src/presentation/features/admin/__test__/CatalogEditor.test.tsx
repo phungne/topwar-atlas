@@ -72,12 +72,15 @@ const renderEditor = (
     </QueryClientProvider>
   );
 
+  const onReload = vi.fn();
+
   return {
     client,
+    onReload,
     ...render(
       <CatalogEditor
         catalog={initialCatalog}
-        onReload={vi.fn()}
+        onReload={onReload}
         onSaved={vi.fn()}
       />,
       {
@@ -135,7 +138,7 @@ describe('catalog editor errors', () => {
     const saveCatalog = vi
       .fn()
       .mockRejectedValue(new RequestError(409, 'PRICE_REVISION_CONFLICT'));
-    renderEditor(saveCatalog);
+    const { onReload } = renderEditor(saveCatalog);
     const input = screen.getAllByRole('spinbutton')[0];
 
     if (!input) {
@@ -149,8 +152,10 @@ describe('catalog editor errors', () => {
       await screen.findByText('The catalog changed elsewhere.'),
     ).toBeVisible();
     expect(input).toHaveValue(1.25);
-    expect(
+    await userEvent.click(
       screen.getByRole('button', { name: 'Reload catalog' }),
-    ).toBeVisible();
+    );
+    expect(onReload).toHaveBeenCalledOnce();
+    expect(saveCatalog).toHaveBeenCalledOnce();
   });
 });

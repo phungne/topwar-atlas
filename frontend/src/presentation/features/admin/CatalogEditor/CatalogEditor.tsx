@@ -150,8 +150,9 @@ export const CatalogEditor = ({
       {save.error && (
         <Alert
           action={
-            conflict && (
-              <Button variant="secondary" onClick={onReload}>
+            conflict &&
+            onReload && (
+              <Button type="button" variant="secondary" onClick={onReload}>
                 {t('reloadCatalog')}
               </Button>
             )

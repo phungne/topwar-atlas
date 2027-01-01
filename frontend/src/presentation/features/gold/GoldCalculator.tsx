@@ -10,17 +10,16 @@ import { useRefreshGold } from '../../../application/usecases/RefreshGoldUseCase
 import { GOLD_ROW_REASONS } from '../../../domain/constants/Gold.constants';
 import type { TGoldRowReason } from '../../../domain/constants/Gold.constants.types';
 import { DEFAULT_CURRENCY } from '../../../domain/constants/routing';
-import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { DropDown } from '../../components/atoms/DropDown/DropDown';
 import { TextField } from '../../components/atoms/TextField/TextField';
 import { Tooltip } from '../../components/atoms/Tooltip/Tooltip';
+import { FetchData } from '../../components/molecules/FetchData/FetchData';
 import { Panel } from '../../components/molecules/Panel/Panel';
 import { DataTable } from '../../components/organisms/DataTable/DataTable';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
 import { formatNumber } from '../../utils/FormatNumber/formatNumber';
-import { requestError } from '../../utils/RequestError/RequestError';
 
 type TGoldRow = ReturnType<typeof rankGoldOffers>['rows'][number];
 
@@ -160,13 +159,7 @@ export const GoldCalculator = () => {
 
   let statusText = t('goldReady');
 
-  if (query.isFetching && query.data) {
-    statusText = t('goldRefreshing');
-  } else if (query.isFetching) {
-    statusText = t('goldLoading');
-  } else if (query.isError) {
-    statusText = t('goldLoadFailed');
-  } else if (rankingError) {
+  if (rankingError) {
     statusText = rankingError;
   } else if (!targetValid || !visaValid) {
     statusText = t('goldInvalid');
@@ -180,9 +173,9 @@ export const GoldCalculator = () => {
     t('goldIncludeMonthlyHelp'),
     ...(!targetValid ? [t('goldInvalidTarget')] : []),
     ...(!visaValid ? [t('invalidVisa')] : []),
-    statusText,
     ...(query.data
       ? [
+          statusText,
           `${t('goldSource')}: ${t('goldOfficialSource')} · ${t('snapshot')}: ${date.format(
             new Date(query.data.observedAt),
           )}`,
@@ -269,68 +262,60 @@ export const GoldCalculator = () => {
           </Button>
         </form>
       </Panel>
-      <p aria-live="polite" className="sr-only" role="status">
-        {statusText}
-      </p>
-      {query.isFetching && !query.data && (
-        <Panel>
-          <p role="status">{t('goldLoading')}</p>
-        </Panel>
-      )}
-      {query.isError && !query.data && (
-        <Alert
-          action={
-            <Button variant="secondary" onClick={refresh}>
-              {t('retry')}
-            </Button>
-          }
-          variant="error"
-        >
-          {requestError(query.error)}
-        </Alert>
-      )}
-      {ranking && (
-        <Panel className="dashboard-table-card">
-          <div className="dashboard-table-toolbar">
-            <div>
-              <h2 className="text-xl font-bold">{t('goldResults')}</h2>
-              <p className="dashboard-table-caption">
-                {t('goldSummary', {
-                  budget: money.format(ranking.budgetVnd),
-                  source: number.format(ranking.sourceGold),
-                  currency,
-                })}
-              </p>
+      <FetchData
+        loadingMessage={t('goldLoading')}
+        query={query}
+        refreshErrorMessage={t('goldLoadFailed')}
+        refreshingMessage={t('goldRefreshing')}
+      >
+        {!query.isFetching && !query.isError && (
+          <p className="sr-only" role="status">
+            {statusText}
+          </p>
+        )}
+        {ranking && (
+          <Panel className="dashboard-table-card">
+            <div className="dashboard-table-toolbar">
+              <div>
+                <h2 className="text-xl font-bold">{t('goldResults')}</h2>
+                <p className="dashboard-table-caption">
+                  {t('goldSummary', {
+                    budget: money.format(ranking.budgetVnd),
+                    source: number.format(ranking.sourceGold),
+                    currency,
+                  })}
+                </p>
+              </div>
+              <Button
+                disabled={query.isFetching}
+                variant="secondary"
+                onClick={refresh}
+              >
+                {query.isFetching ? t('refreshing') : t('refresh')}
+              </Button>
             </div>
-            <Button
-              disabled={query.isFetching}
-              variant="secondary"
-              onClick={refresh}
-            >
-              {query.isFetching ? t('refreshing') : t('refresh')}
-            </Button>
-          </div>
-          <DataTable
-            getRowKey={(row) => row.currency}
-            headers={[
-              t('goldRank'),
-              t('currency'),
-              t('goldBudgetGold'),
-              t('goldTopUp'),
-              t('goldComposition'),
-              t('beforeFee'),
-              t('fee'),
-              t('total'),
-              t('goldFx'),
-              t('goldSource'),
-            ]}
-            label={t('goldResults')}
-            maxHeight={520}
-            renderRow={renderRow}
-            rows={ranking.rows}
-          />
-        </Panel>
-      )}
+            <DataTable
+              getRowKey={(row) => row.currency}
+              headers={[
+                t('goldRank'),
+                t('currency'),
+                t('goldBudgetGold'),
+                t('goldTopUp'),
+                t('goldComposition'),
+                t('beforeFee'),
+                t('fee'),
+                t('total'),
+                t('goldFx'),
+                t('goldSource'),
+              ]}
+              label={t('goldResults')}
+              maxHeight={520}
+              renderRow={renderRow}
+              rows={ranking.rows}
+            />
+          </Panel>
+        )}
+      </FetchData>
     </div>
   );
 };

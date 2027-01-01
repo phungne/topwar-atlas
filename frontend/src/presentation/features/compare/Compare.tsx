@@ -12,12 +12,12 @@ import { Button } from '../../components/atoms/Button/Button';
 import { DropDown } from '../../components/atoms/DropDown/DropDown';
 import { TextField } from '../../components/atoms/TextField/TextField';
 import { Tooltip } from '../../components/atoms/Tooltip/Tooltip';
+import { FetchData } from '../../components/molecules/FetchData/FetchData';
 import { Panel } from '../../components/molecules/Panel/Panel';
 import { DataTable } from '../../components/organisms/DataTable/DataTable';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
 import { formatNumber } from '../../utils/FormatNumber/formatNumber';
-import { requestError } from '../../utils/RequestError/RequestError';
 import type { ICompareRow } from './Compare.types';
 
 const pageSize = 8;
@@ -111,10 +111,6 @@ export const Compare = () => {
   if (query.data) {
     const capturedAt = date.format(new Date(query.data.capturedAt));
     snapshotStatus = `${t('snapshot')}: ${capturedAt}`;
-  } else if (query.isFetching) {
-    snapshotStatus = t('loading');
-  } else if (!query.isError) {
-    snapshotStatus = t('notReady');
   }
 
   const renderComparisonRow = (row: ICompareRow) => {
@@ -153,16 +149,9 @@ export const Compare = () => {
     );
   };
 
-  let refreshNotice: string | null = null;
-
-  if (query.isError) {
-    refreshNotice = query.data ? t('refreshFailed') : requestError(query.error);
-  }
-
   const noticeItems = [
     snapshotStatus,
     t('disclosure'),
-    refreshNotice,
     snapshotStale || estimates.some((row) => row.fxStatus === 'stale')
       ? t('staleRates')
       : null,
@@ -264,70 +253,72 @@ export const Compare = () => {
             </Button>
           </div>
         </div>
-        {rows.length > 0 && (
-          <>
-            <DataTable
-              getRowClassName={(row) =>
-                row.id === 'Funtap' ? 'dashboard-funtap-row' : undefined
-              }
-              getRowKey={(row) => row.id}
-              headers={[
-                t('currency'),
-                t('country'),
-                t('price'),
-                t('total'),
-                t('difference'),
-                t('beforeFee'),
-                t('fee'),
-                t('rateStatus'),
-                t('fx'),
-              ]}
-              label={t('rates')}
-              maxHeight={520}
-              renderRow={renderComparisonRow}
-              rows={visibleRows}
-            />
-            <div className="dashboard-table-footer">
-              <p aria-live="polite">
-                {t('ratePageSummary', {
-                  start: visibleRows.length ? start + 1 : 0,
-                  end: start + visibleRows.length,
-                  total: rows.length,
-                })}
-              </p>
-              {pageCount > 1 && (
-                <nav aria-label={t('rates')} className="dashboard-pagination">
-                  <Button
-                    aria-label={t('ratePrevious')}
-                    disabled={page === 0}
-                    variant="secondary"
-                    onClick={() => setRatePage(page - 1)}
-                  >
-                    <ChevronLeft aria-hidden="true" size={16} />
-                  </Button>
-                  {Array.from({ length: pageCount }, (_, index) => (
+        <FetchData query={query} refreshErrorMessage={t('refreshFailed')}>
+          {rows.length > 0 && (
+            <>
+              <DataTable
+                getRowClassName={(row) =>
+                  row.id === 'Funtap' ? 'dashboard-funtap-row' : undefined
+                }
+                getRowKey={(row) => row.id}
+                headers={[
+                  t('currency'),
+                  t('country'),
+                  t('price'),
+                  t('total'),
+                  t('difference'),
+                  t('beforeFee'),
+                  t('fee'),
+                  t('rateStatus'),
+                  t('fx'),
+                ]}
+                label={t('rates')}
+                maxHeight={520}
+                renderRow={renderComparisonRow}
+                rows={visibleRows}
+              />
+              <div className="dashboard-table-footer">
+                <p aria-live="polite">
+                  {t('ratePageSummary', {
+                    start: visibleRows.length ? start + 1 : 0,
+                    end: start + visibleRows.length,
+                    total: rows.length,
+                  })}
+                </p>
+                {pageCount > 1 && (
+                  <nav aria-label={t('rates')} className="dashboard-pagination">
                     <Button
-                      key={index}
-                      aria-current={index === page ? 'page' : undefined}
-                      variant={index === page ? 'primary' : 'secondary'}
-                      onClick={() => setRatePage(index)}
+                      aria-label={t('ratePrevious')}
+                      disabled={page === 0}
+                      variant="secondary"
+                      onClick={() => setRatePage(page - 1)}
                     >
-                      {index + 1}
+                      <ChevronLeft aria-hidden="true" size={16} />
                     </Button>
-                  ))}
-                  <Button
-                    aria-label={t('rateNext')}
-                    disabled={page === pageCount - 1}
-                    variant="secondary"
-                    onClick={() => setRatePage(page + 1)}
-                  >
-                    <ChevronRight aria-hidden="true" size={16} />
-                  </Button>
-                </nav>
-              )}
-            </div>
-          </>
-        )}
+                    {Array.from({ length: pageCount }, (_, index) => (
+                      <Button
+                        key={index}
+                        aria-current={index === page ? 'page' : undefined}
+                        variant={index === page ? 'primary' : 'secondary'}
+                        onClick={() => setRatePage(index)}
+                      >
+                        {index + 1}
+                      </Button>
+                    ))}
+                    <Button
+                      aria-label={t('rateNext')}
+                      disabled={page === pageCount - 1}
+                      variant="secondary"
+                      onClick={() => setRatePage(page + 1)}
+                    >
+                      <ChevronRight aria-hidden="true" size={16} />
+                    </Button>
+                  </nav>
+                )}
+              </div>
+            </>
+          )}
+        </FetchData>
       </Panel>
     </div>
   );

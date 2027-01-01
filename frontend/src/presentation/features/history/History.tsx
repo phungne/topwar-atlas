@@ -7,14 +7,13 @@ import { historyCore } from '../../../domain/cores/History/HistoryCore';
 import { pricingCore } from '../../../domain/cores/Pricing/PricingCore';
 import type { IPriceSnapshot } from '../../../domain/types/Pricing/Pricing.types';
 import { Alert } from '../../components/atoms/Alert/Alert';
-import { Button } from '../../components/atoms/Button/Button';
 import { DropDown } from '../../components/atoms/DropDown/DropDown';
+import { FetchData } from '../../components/molecules/FetchData/FetchData';
 import { Panel } from '../../components/molecules/Panel/Panel';
 import { LineChart } from '../../components/organisms/LineChart/LineChart';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
 import { APP_VIEWS } from '../../Router/Router/Router.constants';
-import { requestError } from '../../utils/RequestError/RequestError';
 import type { IHistoryFilterState, IHistoryProps } from './History.types';
 
 const EMPTY_SNAPSHOTS: IPriceSnapshot[] = [];
@@ -160,52 +159,34 @@ export const History = ({ range, currency }: IHistoryProps) => {
             ))}
           </DropDown>
         </div>
-        {query.isPending && (
-          <p className="text-slate-600" role="status">
-            {t('loading')}
-          </p>
-        )}
-        {query.isError && (
-          <Alert
-            action={
-              <Button variant="secondary" onClick={() => void query.refetch()}>
-                {t('retry')}
-              </Button>
-            }
-            variant="error"
-          >
-            {requestError(query.error)}
-          </Alert>
-        )}
-        {query.data && !snapshots.length && (
-          <Alert variant="info">{t('noHistory')}</Alert>
-        )}
-        {query.data && snapshots.length > 0 && hasNoSelection && (
-          <Alert variant="info">{t('historySelect')}</Alert>
-        )}
-        {query.data &&
-          snapshots.length > 0 &&
-          !hasNoSelection &&
-          !hasQuotes && <Alert variant="info">{t('noQuotes')}</Alert>}
-        {hasQuotes && (
-          <div className="min-w-0">
-            <LineChart
-              key={`${currency}-${selectedPackageId}`}
-              chartError={t('historyChartError')}
-              dataTable={t('historyChartData')}
-              dateLabel={t('historyChartDate')}
-              dates={points.map(({ date }) => date)}
-              description={`${t('historyMonth')} · ${currency} · ${t('historyFee')} · ${t('historyGap')}`}
-              estimateLabel={t('historyChartEstimate')}
-              formatDate={(value) => chartDate.format(value)}
-              formatMoney={(value) => money.format(value)}
-              formatTick={(value) => chartTickDate.format(value)}
-              series={lines.map(({ series }) => series)}
-              title={t('historyTitle')}
-              unavailable={t('unavailable')}
-            />
-          </div>
-        )}
+        <FetchData query={query}>
+          {!snapshots.length && <Alert variant="info">{t('noHistory')}</Alert>}
+          {snapshots.length > 0 && hasNoSelection && (
+            <Alert variant="info">{t('historySelect')}</Alert>
+          )}
+          {snapshots.length > 0 && !hasNoSelection && !hasQuotes && (
+            <Alert variant="info">{t('noQuotes')}</Alert>
+          )}
+          {hasQuotes && (
+            <div className="min-w-0">
+              <LineChart
+                key={`${currency}-${selectedPackageId}`}
+                chartError={t('historyChartError')}
+                dataTable={t('historyChartData')}
+                dateLabel={t('historyChartDate')}
+                dates={points.map(({ date }) => date)}
+                description={`${t('historyMonth')} · ${currency} · ${t('historyFee')} · ${t('historyGap')}`}
+                estimateLabel={t('historyChartEstimate')}
+                formatDate={(value) => chartDate.format(value)}
+                formatMoney={(value) => money.format(value)}
+                formatTick={(value) => chartTickDate.format(value)}
+                series={lines.map(({ series }) => series)}
+                title={t('historyTitle')}
+                unavailable={t('unavailable')}
+              />
+            </div>
+          )}
+        </FetchData>
         <p className="text-sm text-slate-600">
           {t('historyFee')} {t('historyGap')} {hasStale && t('historyStale')}
         </p>

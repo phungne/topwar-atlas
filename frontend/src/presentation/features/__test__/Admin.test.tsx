@@ -92,6 +92,37 @@ describe('admin session recovery', () => {
     );
   });
 
+  it('retries only the failed read and waits for session success before loading the catalog', async () => {
+    const session = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(true);
+    const catalog = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new RequestError(401, 'AUTH_REQUIRED'));
+    const gateway = { session, catalog } as unknown as ITopupGateway;
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GatewayProvider gateway={gateway}>
+          <Admin />
+        </GatewayProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('alert');
+    expect(catalog).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('button', { name: 'Sign out' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(
+      await screen.findByRole('button', { name: 'Sign in' }),
+    ).toBeVisible();
+    expect(session).toHaveBeenCalledTimes(2);
+    expect(catalog).toHaveBeenCalledTimes(2);
+  });
+
   it('expires the session and renders login when catalog load returns 401', async () => {
     const gateway = {
       session: vi.fn().mockResolvedValue(true),

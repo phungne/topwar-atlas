@@ -9,6 +9,7 @@ import { RequestError } from '../../../domain/types/Request/Request';
 import { Alert } from '../../components/atoms/Alert/Alert';
 import { Button } from '../../components/atoms/Button/Button';
 import { TextField } from '../../components/atoms/TextField/TextField';
+import { FetchData } from '../../components/molecules/FetchData/FetchData';
 import { Panel } from '../../components/molecules/Panel/Panel';
 import { useGateway } from '../../hooks/UseGateway/useGateway';
 import { useLocale } from '../../hooks/UseLocale/useLocale';
@@ -35,12 +36,12 @@ export const Admin = () => {
   };
 
   const expired = session.data === false;
-  const error = session.error ?? catalog.error ?? login.error ?? logout.error;
-  const conflict =
-    error instanceof RequestError &&
-    (error.status === 409 || error.status === 428);
-  const unauthorized =
-    error instanceof RequestError && error.status === HTTP_STATUS.UNAUTHORIZED;
+  const invalidLogin =
+    login.error instanceof RequestError &&
+    login.error.status === HTTP_STATUS.UNAUTHORIZED;
+  const mutationError = invalidLogin
+    ? logout.error
+    : (login.error ?? logout.error);
   const busy = login.isPending || logout.isPending;
 
   return (
@@ -62,74 +63,56 @@ export const Admin = () => {
           </Button>
         )}
       </section>
-      {error && (
-        <Alert
-          action={
-            (conflict || unauthorized || session.isError) && (
-              <Button
-                disabled={busy}
-                variant="secondary"
-                onClick={() => {
-                  if (unauthorized) {
-                    login.reset();
-                  }
-
-                  void (session.isError
-                    ? session.refetch()
-                    : catalog.refetch());
-                }}
-              >
-                {t(conflict ? 'reloadCatalog' : 'retry')}
-              </Button>
-            )
-          }
-          variant="error"
-        >
-          {requestError(error)}
-        </Alert>
+      {mutationError && (
+        <Alert variant="error">{requestError(mutationError)}</Alert>
       )}
-      {session.isPending && <p role="status">{t('loading')}</p>}
-      {expired && (
-        <Panel className="max-w-md p-6">
-          <form className="flex flex-col gap-4" onSubmit={authenticate}>
-            <h2 className="text-xl font-bold">{t('login')}</h2>
-            {login.error instanceof RequestError &&
-              login.error.status === HTTP_STATUS.UNAUTHORIZED && (
+      <FetchData query={session}>
+        {expired && (
+          <Panel className="max-w-md p-6">
+            <form className="flex flex-col gap-4" onSubmit={authenticate}>
+              <h2 className="text-xl font-bold">{t('login')}</h2>
+              {invalidLogin && (
                 <Alert variant="error">{t('invalidLogin')}</Alert>
               )}
-            <TextField
-              required
-              autoComplete="username"
-              label={t('username')}
-              name="username"
-            />
-            <TextField
-              required
-              autoComplete="current-password"
-              label={t('password')}
-              name="password"
-              type="password"
-            />
-            <Button disabled={busy} type="submit">
-              {t('login')}
-            </Button>
-          </form>
-        </Panel>
-      )}
-      {session.data === true && (
-        <Panel className="p-4 sm:p-6">
-          {saved && <Alert variant="success">{t('saved')}</Alert>}
-          {catalog.isPending && <p role="status">{t('loading')}</p>}
-          {catalog.data && (
-            <CatalogEditor
-              key={catalog.data.etag}
-              catalog={catalog.data}
-              onReload={() => void catalog.refetch()}
-              onSaved={setSaved}
-            />
-          )}
-        </Panel>
-      )}
+              <TextField
+                required
+                autoComplete="username"
+                label={t('username')}
+                name="username"
+              />
+              <TextField
+                required
+                autoComplete="current-password"
+                label={t('password')}
+                name="password"
+                type="password"
+              />
+              <Button disabled={busy} type="submit">
+                {t('login')}
+              </Button>
+            </form>
+          </Panel>
+        )}
+        {session.data === true && (
+          <Panel className="p-4 sm:p-6">
+            {saved && <Alert variant="success">{t('saved')}</Alert>}
+            <FetchData query={catalog}>
+              {catalog.data && (
+                <CatalogEditor
+                  key={catalog.data.etag}
+                  catalog={catalog.data}
+                  onReload={
+                    catalog.isFetching || catalog.isError
+                      ? undefined
+                      : () => void catalog.refetch()
+                  }
+                  onSaved={setSaved}
+                />
+              )}
+            </FetchData>
+          </Panel>
+        )}
+      </FetchData>
     </div>
   );
 };
